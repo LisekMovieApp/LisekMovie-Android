@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  LisekMovie is a self-hosted server, often reached on a home network or a VPN
+  over plain HTTP (default port 8096), so cleartext traffic is allowed.
+  HTTPS servers with a certificate from a public CA work as usual.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

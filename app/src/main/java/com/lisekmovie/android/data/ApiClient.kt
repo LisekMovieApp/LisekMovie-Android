@@ -1,0 +1,276 @@
+package com.lisekmovie.android.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.serializer
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+
+/**
+ * Error of one API call. [status] is the HTTP status, or 0 when the server
+ * could not be reached. [code] is the server's `error_code` when it sent one.
+ */
+class ApiException(val status: Int, val code: String?, message: String? = null) :
+    IOException(message ?: "HTTP $status ${code.orEmpty()}") {
+    val isUnauthorized: Boolean get() = status == 401
+}
+
+/** Who this client is, sent at login and in every Authorization header. */
+data class ClientInfo(
+    val client: String,
+    val device: String,
+    val deviceId: String,
+    val version: String,
+)
+
+/**
+ * Minimal LisekMovie API client (see LisekMovie-Desktop docs/SERVER_API.md).
+ *
+ * The session token goes only in the `Authorization` header, never in a URL.
+ * Media streams use the item-scoped `?ticket=` the server puts in `stream_url`.
+ */
+class ApiClient(
+    val http: OkHttpClient,
+    private val info: ClientInfo,
+    private val session: () -> Session?,
+    private val onUnauthorized: () -> Unit,
+) {
+    // ---- public endpoints --------------------------------------------------
+
+    /** `GET /api/health` on [baseUrl]: is this a LisekMovie server? */
+    suspend fun health(baseUrl: HttpUrl): Health =
+        call(Request.Builder().url(join(baseUrl, "api/health")).build(), serializer(), authed = false)
+
+    /** `GET /api/status` on [baseUrl]: setup done and database up? */
+    suspend fun status(baseUrl: HttpUrl): Status =
+        call(Request.Builder().url(join(baseUrl, "api/status")).build(), serializer(), authed = false)
+
+    /** `POST /api/auth/login`. The password is sent once and never stored. */
+    suspend fun login(baseUrl: HttpUrl, username: String, password: String): LoginResponse {
+        val body = LoginRequest(
+            username = username.trim(),
+            password = password,
+            client = info.client,
+            device = info.device,
+            deviceId = info.deviceId,
+            clientVersion = info.version,
+        )
+        val request = Request.Builder()
+            .url(join(baseUrl, "api/auth/login"))
+            .post(encode(body))
+            .build()
+        return call(request, serializer(), authed = false)
+    }
+
+    // ---- signed-in endpoints ----------------------------------------------
+
+    suspend fun logout() {
+        runCatching { send("POST", "api/auth/logout", JsonElement.serializer().nullable, emptyBody()) }
+    }
+
+    /** `GET /api/auth/me`: the signed-in account, for its interface language. */
+    suspend fun me(): User = get("api/auth/me")
+
+    suspend fun home(): HomeFeed = get("api/home")
+    suspend fun watchList(): List<WatchState> = get("api/me/list")
+    suspend fun libraries(): List<Library> = get("api/libraries")
+
+    suspend fun libraryItems(
+        libraryId: String,
+        page: Int,
+        pageSize: Int,
+        sort: LibrarySort,
+        letter: String? = null,
+        query: String? = null,
+    ): LibraryPage {
+        val filters = buildString {
+            if (!letter.isNullOrEmpty()) append("&letter=").append(param(letter))
+            if (!query.isNullOrBlank()) append("&q=").append(param(query.trim()))
+        }
+        return get("api/libraries/${seg(libraryId)}/items?page=$page&page_size=$pageSize&sort=${sort.wire}$filters")
+    }
+
+    suspend fun letters(libraryId: String, sort: LibrarySort): LibraryLetters =
+        get("api/libraries/${seg(libraryId)}/letters?sort=${sort.wire}")
+
+    // ---- live TV (web lib/livetv/api.ts): own channels first, then IPTV; one failing source does not hide the other.
+
+    /** Whether the server has any channel for this account. */
+    suspend fun liveTvAvailable(): Boolean = coroutineScope {
+        val own = async { runCatching { get<List<LiveChannel>>("api/tv/channels").size } }
+        val iptv = async { runCatching { get<LiveTvStatus>("api/livetv/status") } }
+        val ownCount = own.await().getOrDefault(0)
+        val status = iptv.await().getOrNull()
+        ownCount > 0 || (status?.available == true && status.channelCount > 0)
+    }
+
+    suspend fun liveChannels(): List<LiveChannel> = coroutineScope {
+        val own = async { runCatching { get<List<LiveChannel>>("api/tv/channels").map { it.copy(own = true, logoUrl = if (it.hasLogo) "/api/tv/channels/${seg(it.id)}/logo" else null) } } }
+        val iptv = async { runCatching { get<List<LiveChannel>>("api/livetv/channels") } }
+        val a = own.await()
+        val b = iptv.await()
+        if (a.isFailure && b.isFailure) throw b.exceptionOrNull()!!
+        a.getOrDefault(emptyList()) + b.getOrDefault(emptyList())
+    }
+
+    suspend fun playLive(channel: LiveChannel, transcode: Boolean = false): LiveSession =
+        if (channel.own) {
+            send("POST", "api/tv/channels/${seg(channel.id)}/play", LiveSession.serializer(), encode(JsonObject(emptyMap())))
+        } else {
+            send("POST", "api/livetv/channels/${seg(channel.id)}/play", LiveSession.serializer(), encode(LivePlayRequest(transcode)))
+        }
+
+    /** Ends a channel session (the stream stops when nobody else watches). */
+    suspend fun stopLive(sessionId: String, own: Boolean) {
+        val path = if (own) "api/tv/sessions/${seg(sessionId)}" else "api/livetv/sessions/${seg(sessionId)}"
+        runCatching { send("DELETE", path, JsonElement.serializer().nullable, null) }
+    }
+
+    /** `GET /api/search`: [query] is 2 to 100 characters. */
+    suspend fun search(query: String, limit: Int = 20): SearchResults =
+        get("api/search?q=${param(query.trim())}&limit=$limit")
+
+    suspend fun people(itemId: String): List<Credit> = get<CreditsResponse>("api/media/${seg(itemId)}/people").items
+    suspend fun person(id: String): Person = get("api/people/${seg(id)}")
+    suspend fun collection(id: String): Collection = get("api/collections/${seg(id)}")
+
+    /** The collection a film belongs to, or null when it is in none. */
+    suspend fun collectionOf(itemId: String): Collection? = try {
+        get<Collection?>("api/media/${seg(itemId)}/collection")?.takeIf { it.id.isNotEmpty() }
+    } catch (e: ApiException) {
+        if (e.status == 404) null else throw e
+    }
+
+    /** Watched / favourite of one item for this account (the server answers 204). */
+    suspend fun setState(itemId: String, flags: FlagsRequest) {
+        send("PUT", "api/media/${seg(itemId)}/state", JsonElement.serializer().nullable, encode(flags))
+    }
+
+    /** Watched / favourite of every episode of one season. */
+    suspend fun setSeasonState(seriesId: String, season: Int, flags: FlagsRequest) {
+        send("PUT", "api/media/${seg(seriesId)}/seasons/$season/state", JsonElement.serializer().nullable, encode(flags))
+    }
+
+    suspend fun mediaItem(id: String): MediaItem = get("api/media/${seg(id)}")
+    suspend fun itemDetails(id: String): ItemDetails = get("api/media/${seg(id)}/details")
+    suspend fun itemState(id: String): ItemFlags = get("api/media/${seg(id)}/state")
+    suspend fun seasonCards(seriesId: String): List<SeasonCard> =
+        get<SeasonCardsResponse>("api/media/${seg(seriesId)}/season-cards").items
+
+    suspend fun season(seriesId: String, season: Int): SeasonPage =
+        get("api/media/${seg(seriesId)}/seasons/$season/episodes")
+
+    suspend fun watchStateOf(id: String): WatchState? = watchList().firstOrNull { it.id == id }
+
+    suspend fun startPlayback(itemId: String, request: StartRequest): StartResponse =
+        send("POST", "api/media/${seg(itemId)}/playback", serializer(), encode(request))
+
+    suspend fun reportProgress(progress: PlaybackProgress): ProgressAck =
+        send("POST", "api/telemetry/playback-progress", serializer(), encode(progress))
+
+    suspend fun nextEpisode(itemId: String): NextEpisode? = try {
+        get<NextEpisode?>("api/media/${seg(itemId)}/next")?.takeIf { it.id.isNotEmpty() }
+    } catch (e: ApiException) {
+        if (e.status == 404) null else throw e
+    }
+
+    // ---- URLs ------------------------------------------------------------------
+
+    /** Absolute URL of a server-relative path (`poster_url`, `stream_url`, ...). */
+    fun absolute(path: String): String? {
+        if (path.isBlank()) return null
+        val base = session()?.baseUrl ?: return null
+        return join(base, path).toString()
+    }
+
+    /** The `Authorization` header value of the current session, or null when signed out. */
+    fun authorization(): String? {
+        val token = session()?.token ?: return null
+        return "LisekMovie Client=\"${safe(info.client)}\", Device=\"${safe(info.device)}\", " +
+            "DeviceId=\"${safe(info.deviceId)}\", Version=\"${safe(info.version)}\", Token=\"$token\""
+    }
+
+    // ---- plumbing ----------------------------------------------------------------
+
+    private suspend inline fun <reified T> get(path: String): T = send("GET", path, serializer<T>(), null)
+
+    private suspend fun <T> send(method: String, path: String, de: KSerializer<T>, body: RequestBody?): T {
+        val base = session()?.baseUrl ?: throw ApiException(401, "missing_token")
+        val request = Request.Builder().url(join(base, path)).method(method, body).build()
+        return call(request, de, authed = true)
+    }
+
+    private suspend fun <T> call(request: Request, de: KSerializer<T>, authed: Boolean): T =
+        withContext(Dispatchers.IO) {
+            val finalRequest = if (authed) {
+                val auth = authorization() ?: throw ApiException(401, "missing_token")
+                request.newBuilder().header("Authorization", auth).build()
+            } else {
+                request
+            }
+            val response = try {
+                http.newCall(finalRequest).execute()
+            } catch (e: IOException) {
+                throw ApiException(0, "connect", e.message)
+            }
+            response.use { r ->
+                val text = r.body?.string().orEmpty()
+                if (!r.isSuccessful) {
+                    // Status first, error_code second; the body may be empty or not JSON.
+                    val code = runCatching { json.decodeFromString<ErrorBody>(text).errorCode }.getOrNull()
+                    if (authed && r.code == 401) onUnauthorized()
+                    throw ApiException(r.code, code)
+                }
+                try {
+                    json.decodeFromString(de, text.ifBlank { "null" })
+                } catch (e: Exception) {
+                    // HTML instead of JSON: usually not a LisekMovie server or a wrong path.
+                    throw ApiException(r.code, "decode", e.message)
+                }
+            }
+        }
+
+    private inline fun <reified T> encode(value: T): RequestBody =
+        json.encodeToString(serializer<T>(), value).toRequestBody(JSON)
+
+    private fun emptyBody(): RequestBody = "{}".toRequestBody(JSON)
+
+    companion object {
+        val json = Json {
+            ignoreUnknownKeys = true
+            coerceInputValues = true
+            explicitNulls = false
+            isLenient = true
+        }
+        private val JSON = "application/json".toMediaType()
+
+        /** `{base}/{path}`, where [path] may carry a query and may start with `/`. */
+        fun join(base: HttpUrl, path: String): HttpUrl {
+            val root = base.toString().trimEnd('/')
+            val rel = path.trimStart('/')
+            return "$root/$rel".toHttpUrlOrNull() ?: throw ApiException(0, "bad_url")
+        }
+
+        private fun seg(value: String): String =
+            java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+        /** A query parameter value. */
+        private fun param(value: String): String = seg(value)
+
+        private fun safe(value: String): String =
+            value.filter { (it.code in 0x21..0x7e || it == ' ') && it != '"' && it != '\\' && it != ',' }
+    }
+}

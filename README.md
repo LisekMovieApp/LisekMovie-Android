@@ -1,0 +1,116 @@
+# LisekMovie for Android and Android TV
+
+Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
+server, for phones, tablets and Android TV, in one APK. The server is the only source of
+data; the app stores only the saved servers and one session token per server.
+
+Status: **0.1.0, first version** (not yet built on a device; see "Not verified yet").
+
+## What works in 0.1.0
+
+- Server list: add (IP or name, with or without port, http/https, base path), edit, delete,
+  online/offline and version, "connect to the last server automatically".
+- Sign in per server; the session token is encrypted with the Android Keystore. Passwords
+  are never stored. An expired session opens the login form again.
+- Home like the web panel: hero, continue watching, Top 10, recently added, recommended, popular.
+- Library grid (films, series) with sorting and paging.
+- Movie / series page: backdrop, poster, facts, play / resume / start over, seasons and episodes.
+- Player (Media3 ExoPlayer): direct play with seeking, HLS when the server transcodes,
+  external subtitles (WebVTT) plus embedded audio/subtitle tracks from the player's track menu,
+  progress reports (`play`, `pause`, `seek`, heartbeat, `stop`, `ended`), next episode,
+  Picture-in-Picture on phones, remote and media keys.
+- Android TV: leanback launcher entry and banner, D-pad focus with a gold ring on every
+  element, overscan-safe margins.
+
+Not yet: search, my list, person pages, music, books, settings screen, self-signed
+certificate pinning, MediaSession/background audio. See `docs/UI_PARITY_ANDROID.md`.
+
+## Build
+
+Requirements: Android Studio (recent stable) or the Android SDK with platform 36, JDK 17+.
+
+```
+./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew installDebug           # to a connected phone, TV or emulator (adb)
+```
+
+On Windows use `gradlew.bat`. The Gradle wrapper downloads Gradle 8.14.3 on first run.
+
+Release builds need your own signing key. Keep it out of the repository (`*.jks` and
+`keystore.properties` are git-ignored) and pass it from CI secrets.
+
+## Releases / signing
+
+Pushing a tag `v*` (for example `v0.1.0`) runs `.github/workflows/release.yml`. It builds
+`assembleRelease`, signs it, and uploads `LisekMovie-<version>.apk` to the GitHub Release.
+Every push to `main` and every pull request runs `.github/workflows/ci.yml`
+(`./gradlew assembleDebug lint`).
+
+The release job needs four repository secrets (Settings > Secrets and variables > Actions):
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | the keystore file, base64-encoded |
+| `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
+| `ANDROID_KEY_ALIAS` | the key alias, for example `lisekmovie` |
+| `ANDROID_KEY_PASSWORD` | the key password |
+
+The workflow decodes the keystore to a temporary file outside the repository and passes it
+to Gradle in `ANDROID_KEYSTORE_FILE`. `app/build.gradle.kts` signs the release build only
+when all four variables are set; otherwise the release APK is unsigned.
+
+Create the key once, on your own computer, outside the repository folder:
+
+```
+keytool -genkeypair -v -keystore lisekmovie-release.jks -alias lisekmovie -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Encode it for the secret (Linux/macOS: `base64 -w0 lisekmovie-release.jks`; PowerShell:
+`[Convert]::ToBase64String([IO.File]::ReadAllBytes("lisekmovie-release.jks"))`).
+
+> **Warning:** never commit the keystore or its passwords, and never lose them. Keep a
+> backup of the `.jks` file and the passwords somewhere safe. Android only installs an
+> update signed with the same key, so a lost key means users must uninstall the app and
+> lose its data to get new versions.
+
+## Testing against a server
+
+Enter the server address in the app. For scripted tests, copy `.env.example` to `.env`
+(git-ignored) and fill `LISEK_TEST_URL`, `LISEK_TEST_USER`, `LISEK_TEST_PASS`. Never commit
+credentials. Progress reports change the account's "continue watching": use a test account.
+
+An emulator reaches the host's network through NAT, so a LAN server such as
+`http://10.0.0.x:8096` usually works; `localhost` inside the emulator is the emulator itself
+(the host is `10.0.2.2`).
+
+## Layout
+
+```
+app/src/main/java/com/lisekmovie/android/
+  LisekApp.kt              app-wide state: servers, session, HTTP clients, image loader
+  MainActivity.kt          navigation (server list / login, then home, library, details)
+  data/                    API client, models, server store (Keystore), device capabilities
+  ui/theme/Theme.kt        design tokens from the web panel (single source of colours/sizes)
+  ui/components/           cards, rows, buttons, top bar (focus look for D-pad)
+  ui/servers|home|library|details/
+  player/PlayerActivity.kt Media3 player and progress reporting
+docs/                      ADRs, phase 1 report, UI parity, notes
+proposals/                 server-side changes this client would like (not implemented)
+```
+
+API reference and design tokens are not duplicated here: see `docs/SERVER_API.md`,
+`docs/DESIGN_TOKENS.md` and `docs/UI_PARITY.md` in
+[LisekMovie-Desktop](https://github.com/LisekMovieApp/LisekMovie-Desktop).
+
+## Not verified yet
+
+The project was written without an Android SDK (the build environment could not download
+it). The API layer (`data/ApiClient.kt`, `Models.kt`, `Servers.kt`) was compiled and
+tested on the JVM against a mock server; the Android parts (Compose UI, player, Keystore)
+have not been compiled yet. The first `./gradlew assembleDebug` may need small fixes.
+
+## Licence and assets
+
+The logo, app icons and UI icons come from the LisekMovie web panel (MIT, Copyright (c) 2026
+plhappylemonpl), via LisekMovie-Desktop `assets/`. The "LisekMovie" name and fox logo
+identify the project; use them only for LisekMovie-related work.

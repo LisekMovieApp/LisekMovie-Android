@@ -1,0 +1,164 @@
+package com.lisekmovie.android
+
+import android.app.Application
+import android.os.Build
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import com.lisekmovie.android.data.ApiClient
+import com.lisekmovie.android.data.AppLanguage
+import com.lisekmovie.android.data.ClientInfo
+import com.lisekmovie.android.data.ServerEntry
+import com.lisekmovie.android.data.ServerStore
+import com.lisekmovie.android.data.Session
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+/** App-wide objects: saved servers, the current session and the HTTP clients. */
+class LisekApp : Application(), SingletonImageLoader.Factory {
+    lateinit var store: ServerStore
+        private set
+    lateinit var api: ApiClient
+        private set
+    lateinit var http: OkHttpClient
+        private set
+
+    /** Client for images: adds the session header for the signed-in server only. */
+    private lateinit var imageHttp: OkHttpClient
+
+    private val sessionState = MutableStateFlow<Session?>(null)
+    private val serversState = MutableStateFlow<List<ServerEntry>>(emptyList())
+
+    /** The signed-in session, or null: the UI shows the server list. */
+    val session: StateFlow<Session?> get() = sessionState
+    val servers: StateFlow<List<ServerEntry>> get() = serversState
+
+    /** Work that must finish even after a screen closes (final playback report, logout). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Set when a session ended on its own (expired or revoked): the login form opens for it. */
+    val expiredServerId = MutableStateFlow<String?>(null)
+
+    override fun onCreate() {
+        super.onCreate()
+        store = ServerStore(this)
+        http = OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .build()
+        val info = ClientInfo(
+            client = "LisekMovie Android",
+            device = listOf(Build.MANUFACTURER, Build.MODEL).joinToString(" ").trim(),
+            deviceId = store.deviceId,
+            version = BuildConfig.VERSION_NAME,
+        )
+        api = ApiClient(
+            http = http,
+            info = info,
+            session = { sessionState.value },
+            onUnauthorized = ::sessionExpired,
+        )
+        imageHttp = http.newBuilder().addInterceptor(sessionHeader()).build()
+        serversState.value = sortedServers()
+        // Connect to the last used server automatically when it still has a session.
+        store.lastServerId?.let { id -> serversState.value.firstOrNull { it.id == id }?.let(::open) }
+    }
+
+    /** Opens [server] with its saved session. False when it has none: sign in first. */
+    fun open(server: ServerEntry): Boolean {
+        val base = server.baseUrl ?: return false
+        val token = store.token(server.id) ?: return false
+        sessionState.value = Session(server, base, token, server.username.orEmpty())
+        touch(server)
+        // The account's language may have been changed in the web panel since the last visit.
+        appScope.launch { runCatching { api.me() }.onSuccess { applyLanguage(it.uiLanguage) } }
+        return true
+    }
+
+    fun signedIn(server: ServerEntry, token: String, username: String, language: String?) {
+        applyLanguage(language)
+        val updated = server.copy(username = username)
+        store.saveToken(server.id, token)
+        saveServer(updated)
+        open(updated)
+    }
+
+    /** Back to the server list; the session stays saved for a quick switch back. */
+    fun switchServer() {
+        store.lastServerId = null
+        sessionState.value = null
+    }
+
+    /** Ends the session on the server and forgets the token on this device. */
+    suspend fun logout() {
+        val current = sessionState.value ?: return
+        api.logout()
+        store.clearToken(current.server.id)
+        switchServer()
+    }
+
+    fun saveServer(entry: ServerEntry) {
+        store.upsert(entry)
+        serversState.value = sortedServers()
+    }
+
+    fun removeServer(id: String) {
+        if (sessionState.value?.server?.id == id) sessionState.value = null
+        store.remove(id)
+        serversState.value = sortedServers()
+    }
+
+    fun hasSession(serverId: String): Boolean = store.hasToken(serverId)
+
+    /** Bumped when the interface language changes: open activities recreate themselves. */
+    val languageChanges = MutableStateFlow(0)
+
+    private fun applyLanguage(language: String?) {
+        if (AppLanguage.setAccount(this, language)) languageChanges.value++
+    }
+
+    private fun sessionExpired() {
+        val current = sessionState.value ?: return
+        store.clearToken(current.server.id)
+        expiredServerId.value = current.server.id
+        sessionState.value = null
+    }
+
+    private fun touch(server: ServerEntry) {
+        store.lastServerId = server.id
+        store.upsert(server.copy(lastUsedAt = System.currentTimeMillis()))
+        serversState.value = sortedServers()
+    }
+
+    private fun sortedServers() = store.servers().sortedByDescending { it.lastUsedAt }
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader =
+        ImageLoader.Builder(context)
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp })) }
+            .crossfade(true)
+            .build()
+
+    /**
+     * Images (`/api/media/{id}/poster` and friends) need the session. It goes in
+     * the header, never in the URL, and only to the server we are signed in to.
+     */
+    private fun sessionHeader() = Interceptor { chain ->
+        val request = chain.request()
+        val base = sessionState.value?.baseUrl
+        val auth = api.authorization()
+        if (base != null && auth != null && request.url.host == base.host && request.url.port == base.port) {
+            chain.proceed(request.newBuilder().header("Authorization", auth).build())
+        } else {
+            chain.proceed(request)
+        }
+    }
+}
