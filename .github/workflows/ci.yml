@@ -24,4 +24,4 @@ jobs:
       - name: Build and lint
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug lint
+          ./gradlew assembleDebug testDebugUnitTest lint

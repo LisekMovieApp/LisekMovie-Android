@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -63,19 +64,39 @@ fun TopBar(
     liveTv: Boolean? = null,
 ) {
     val showLiveTv = liveTv ?: rememberLiveTvAvailable()
-    val selectedLibraryId = selectedKey
     val dimens = LocalDimens.current
-    // Opening a library: the D-pad focus starts on its own tab (not on Home, the first one),
-    // once per screen, so coming back from details keeps the focus where it was.
+    // Tab order: Home, the libraries, Live TV (when shown), My List.
+    val tabKeys = buildList {
+        add(NavKey.HOME)
+        libraries.forEach { add(it.id) }
+        if (showLiveTv) add(NavKey.LIVE_TV)
+        add(NavKey.MY_LIST)
+    }
+    // The tabs arrive with the library list (and Live TV after a request), so this
+    // waits until the selected one is there.
+    val selectedIndex = tabKeys.indexOf(selectedKey)
+    val tabsState = rememberLazyListState()
+    // On a narrow screen the selected tab can be off to the right (Live TV, My List,
+    // a late library): scroll it into view.
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex >= 0) {
+            val info = tabsState.layoutInfo
+            val tab = info.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
+            val inView = tab != null && tab.offset >= info.viewportStartOffset &&
+                tab.offset + tab.size <= info.viewportEndOffset
+            if (!inView) tabsState.animateScrollToItem(selectedIndex)
+        }
+    }
+    // Opening a tab's page: the D-pad focus starts on its own tab (not on Home, the first
+    // one), once per screen, so coming back from details keeps the focus where it was.
     val selectedFocus = remember { FocusRequester() }
     var focusedSelected by rememberSaveable { mutableStateOf(false) }
-    // The tabs arrive with the library list, so this waits until the selected one is there.
-    val selectedShown = libraries.any { it.id == selectedLibraryId }
-    LaunchedEffect(selectedLibraryId, selectedShown) {
-        if (dimens.isTv && selectedShown && !focusedSelected) {
+    LaunchedEffect(selectedIndex) {
+        if (dimens.isTv && selectedIndex > 0 && !focusedSelected) {
             focusedSelected = runCatching { selectedFocus.requestFocus() }.isSuccess
         }
     }
+    fun focusIf(key: String) = if (key == selectedKey) Modifier.focusRequester(selectedFocus) else Modifier
     Row(
         Modifier
             .fillMaxWidth()
@@ -89,21 +110,31 @@ fun TopBar(
         )
         LazyRow(
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            state = tabsState,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            item { NavTab(stringResource(R.string.nav_home), selectedKey == NavKey.HOME, onClick = nav.home) }
+            item(key = NavKey.HOME) { NavTab(stringResource(R.string.nav_home), selectedKey == NavKey.HOME, onClick = nav.home) }
             items(libraries, key = { it.id }) { library ->
-                val selected = library.id == selectedLibraryId
-                NavTab(
-                    library.name,
-                    selected,
-                    if (selected) Modifier.focusRequester(selectedFocus) else Modifier,
-                ) { nav.library(library) }
+                NavTab(library.name, library.id == selectedKey, focusIf(library.id)) { nav.library(library) }
             }
             if (showLiveTv) {
-                item { NavTab(stringResource(R.string.nav_live_tv), selectedKey == NavKey.LIVE_TV, onClick = nav.liveTv) }
+                item(key = NavKey.LIVE_TV) {
+                    NavTab(
+                        stringResource(R.string.nav_live_tv),
+                        selectedKey == NavKey.LIVE_TV,
+                        focusIf(NavKey.LIVE_TV),
+                        onClick = nav.liveTv,
+                    )
+                }
             }
-            item { NavTab(stringResource(R.string.nav_my_list), selectedKey == NavKey.MY_LIST, onClick = nav.myList) }
+            item(key = NavKey.MY_LIST) {
+                NavTab(
+                    stringResource(R.string.nav_my_list),
+                    selectedKey == NavKey.MY_LIST,
+                    focusIf(NavKey.MY_LIST),
+                    onClick = nav.myList,
+                )
+            }
         }
         IconAction(R.drawable.ic_search, stringResource(R.string.search), nav.search)
         IconAction(R.drawable.ic_tune, stringResource(R.string.settings_title), nav.settings)

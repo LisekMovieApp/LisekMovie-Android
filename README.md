@@ -4,26 +4,30 @@ Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/Lise
 server, for phones, tablets and Android TV, in one APK. The server is the only source of
 data; the app stores only the saved servers and one session token per server.
 
-Status: **0.1.0, first version** (not yet built on a device; see "Not verified yet").
+Status: **0.1.1** (built by CI, tested in the Android 16 phone and TV emulators; see "Testing").
 
-## What works in 0.1.0
+## What works in 0.1.1
 
 - Server list: add (IP or name, with or without port, http/https, base path), edit, delete,
   online/offline and version, "connect to the last server automatically".
 - Sign in per server; the session token is encrypted with the Android Keystore. Passwords
   are never stored. An expired session opens the login form again.
 - Home like the web panel: hero, continue watching, Top 10, recently added, recommended, popular.
-- Library grid (films, series) with sorting and paging.
-- Movie / series page: backdrop, poster, facts, play / resume / start over, seasons and episodes.
+- Library grid (films, series) with sorting, paging, an A–Z jump bar and a title filter.
+- Movie / series page: backdrop, poster, facts, play / resume / start over, seasons and
+  episodes, scenes, cast, collection, watched and favourite toggles.
+- Search, My list, person pages, collections, live TV with the programme guide.
 - Player (Media3 ExoPlayer): direct play with seeking, HLS when the server transcodes,
-  external subtitles (WebVTT) plus embedded audio/subtitle tracks from the player's track menu,
-  progress reports (`play`, `pause`, `seek`, heartbeat, `stop`, `ended`), next episode,
-  Picture-in-Picture on phones, remote and media keys.
+  quality, external subtitles (WebVTT) plus embedded audio/subtitle tracks from the player's
+  track menu, progress reports (`play`, `pause`, `seek`, heartbeat, `stop`, `ended`),
+  next-episode countdown, Picture-in-Picture on phones, remote and media keys.
+- Settings: update check and download (see "In-app updates"), app version.
 - Android TV: leanback launcher entry and banner, D-pad focus with a gold ring on every
   element, overscan-safe margins.
 
-Not yet: search, my list, person pages, music, books, playback settings, self-signed
-certificate pinning, MediaSession/background audio. See `docs/UI_PARITY_ANDROID.md`.
+Not yet: music, audiobooks, e-books, profile (language, password change, avatar), stream
+picker before play, trickplay thumbnails, playback settings, self-signed certificate pinning,
+MediaSession/background audio. See `docs/UI_PARITY_ANDROID.md`.
 
 ## Build
 
@@ -127,12 +131,11 @@ API reference and design tokens are not duplicated here: see `docs/SERVER_API.md
 `docs/DESIGN_TOKENS.md` and `docs/UI_PARITY.md` in
 [LisekMovie-Desktop](https://github.com/LisekMovieApp/LisekMovie-Desktop).
 
-## Not verified yet
+## Testing
 
-The project was written without an Android SDK (the build environment could not download
-it). The API layer (`data/ApiClient.kt`, `Models.kt`, `Servers.kt`) was compiled and
-tested on the JVM against a mock server; the Android parts (Compose UI, player, Keystore)
-have not been compiled yet. The first `./gradlew assembleDebug` may need small fixes.
+CI runs `assembleDebug`, the unit tests and lint on every push. Releases were installed and
+run in the Android 16 (API 36) phone and Android TV emulators. Not tested yet: older Android
+versions and real hardware beyond the owner's own devices.
 
 ## Licence and assets
 
