@@ -45,9 +45,14 @@ Pushing a tag `v*` (for example `v0.1.0`) runs `.github/workflows/release.yml`. 
 `assembleRelease`, signs it, and uploads `LisekMovie-<version>.apk` and `SHA256SUMS`
 (`sha256sum` format) to the GitHub Release.
 
-To publish a new version: raise `versionCode` by 1 and set `versionName` in
-`app/build.gradle.kts`, commit and push, then push a tag `v<versionName>`. The tag must match
-`versionName`: the app compares its own version with the release tags.
+To publish a new version:
+
+1. Raise `versionCode` by 1 and set `versionName` in `app/build.gradle.kts`.
+2. Write the release notes in `docs/releases/v<versionName>.md` (see the earlier files: a bold
+   first line, then `## Added`, `## Changed`, `## Fixed` as needed). They become the text of
+   the GitHub Release; the workflow fails when the file is missing.
+3. Commit and push, then push a tag `v<versionName>`. The tag must match `versionName`: the
+   app compares its own version with the release tags.
 
 ### In-app updates
 

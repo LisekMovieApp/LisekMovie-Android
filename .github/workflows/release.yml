@@ -20,6 +20,13 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v5
 
+      - name: Check release notes
+        run: |
+          NOTES="docs/releases/${GITHUB_REF_NAME}.md"
+          if [ ! -s "$NOTES" ]; then
+            echo "::error::Missing $NOTES: write the release notes before tagging"; exit 1
+          fi
+
       - name: Decode signing keystore (outside the repository)
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -52,10 +59,12 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk "$OUT/$APK"
           # The app installs an update only after it matches this file.
           (cd "$OUT" && sha256sum "$APK" > SHA256SUMS && cat SHA256SUMS)
+          NOTES="docs/releases/$TAG.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$OUT/$APK" "$OUT/SHA256SUMS" --clobber
+            gh release edit "$TAG" --notes-file "$NOTES"
           else
-            gh release create "$TAG" "$OUT/$APK" "$OUT/SHA256SUMS" --title "LisekMovie $VERSION" --generate-notes
+            gh release create "$TAG" "$OUT/$APK" "$OUT/SHA256SUMS" --title "LisekMovie $VERSION" --notes-file "$NOTES"
           fi
 
       - name: Remove keystore
