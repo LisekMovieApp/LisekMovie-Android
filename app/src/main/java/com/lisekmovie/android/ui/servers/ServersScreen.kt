@@ -62,6 +62,7 @@ fun ServersScreen(
     onAdd: () -> Unit,
     onEdit: (String) -> Unit,
     onLogin: (String) -> Unit,
+    onSettings: () -> Unit = {},
 ) {
     val servers by app.servers.collectAsState()
     val reach = remember { mutableStateMapOf<String, Reach>() }
@@ -130,6 +131,15 @@ fun ServersScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(if (servers.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier),
+                )
+            }
+            item {
+                LisekButton(
+                    stringResource(R.string.settings_title),
+                    onClick = onSettings,
+                    primary = false,
+                    icon = R.drawable.ic_tune,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }

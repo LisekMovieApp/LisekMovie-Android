@@ -82,6 +82,8 @@ data class Nav(
     val person: (String) -> Unit,
     val collection: (String) -> Unit,
     val liveTv: () -> Unit,
+    /** Settings and "about" (updates). */
+    val settings: () -> Unit = {},
 )
 
 /** Home: hero, continue watching, Top 10 and the server's rows (`GET /api/home`). */

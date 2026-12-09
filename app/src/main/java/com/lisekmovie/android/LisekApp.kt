@@ -8,6 +8,8 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.lisekmovie.android.data.ApiClient
+import com.lisekmovie.android.data.AppSettings
+import com.lisekmovie.android.update.Updater
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.ClientInfo
 import com.lisekmovie.android.data.ServerEntry
@@ -30,6 +32,12 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     lateinit var api: ApiClient
         private set
     lateinit var http: OkHttpClient
+        private set
+    lateinit var settings: AppSettings
+        private set
+
+    /** New versions from GitHub Releases: check, download, install. */
+    lateinit var updater: Updater
         private set
 
     /** Client for images: adds the session header for the signed-in server only. */
@@ -68,6 +76,9 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
             onUnauthorized = ::sessionExpired,
         )
         imageHttp = http.newBuilder().addInterceptor(sessionHeader()).build()
+        settings = AppSettings(this)
+        updater = Updater(this, http, settings, appScope)
+        updater.start()
         serversState.value = sortedServers()
         // Connect to the last used server automatically when it still has a session.
         store.lastServerId?.let { id -> serversState.value.firstOrNull { it.id == id }?.let(::open) }

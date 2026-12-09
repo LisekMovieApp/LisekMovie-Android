@@ -40,18 +40,22 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Upload APK to the GitHub Release
+      - name: Upload APK and SHA256SUMS to the GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           VERSION="${TAG#v}"
-          APK="$RUNNER_TEMP/LisekMovie-$VERSION.apk"
-          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          OUT="$RUNNER_TEMP/release"
+          mkdir -p "$OUT"
+          APK="LisekMovie-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$OUT/$APK"
+          # The app installs an update only after it matches this file.
+          (cd "$OUT" && sha256sum "$APK" > SHA256SUMS && cat SHA256SUMS)
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "$APK" --clobber
+            gh release upload "$TAG" "$OUT/$APK" "$OUT/SHA256SUMS" --clobber
           else
-            gh release create "$TAG" "$APK" --title "LisekMovie $VERSION" --generate-notes
+            gh release create "$TAG" "$OUT/$APK" "$OUT/SHA256SUMS" --title "LisekMovie $VERSION" --generate-notes
           fi
 
       - name: Remove keystore

@@ -46,6 +46,12 @@ android {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
+            // Release builds install an update only after it matches the release's SHA256SUMS.
+            buildConfigField("boolean", "UPDATE_ALLOW_UNVERIFIED", "false")
+        }
+        debug {
+            // Debug builds may test with a release that has no SHA256SUMS (v0.1.0 has none).
+            buildConfigField("boolean", "UPDATE_ALLOW_UNVERIFIED", "true")
         }
     }
 
@@ -90,4 +96,6 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+
+    testImplementation(libs.junit)
 }

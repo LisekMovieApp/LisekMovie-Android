@@ -145,4 +145,31 @@
     <string name="live_capacity">Za dużo osób ogląda teraz telewizję na żywo. Spróbuj później.</string>
     <string name="live_not_found">Ten kanał już nie istnieje.</string>
     <string name="live_failed">Nie udało się odtworzyć kanału.</string>
+
+    <string name="back">Wstecz</string>
+    <string name="settings_title">Ustawienia</string>
+    <string name="settings_updates">Aktualizacje</string>
+    <string name="settings_check_updates">Sprawdzaj aktualizacje przy starcie</string>
+    <string name="settings_auto_update">Pobieraj aktualizacje automatycznie</string>
+    <string name="settings_auto_update_hint">Nowa wersja pobiera się w tle. Instalację Android zawsze każe potwierdzić.</string>
+    <string name="settings_about">O aplikacji</string>
+    <string name="about_version">Wersja %1$s</string>
+    <string name="about_privacy">Aplikacja łączy się wyłącznie z dodanymi serwerami i z GitHubem, by sprawdzać aktualizacje (można wyłączyć wyżej). Brak telemetrii.</string>
+    <string name="update_check">Sprawdź aktualizacje</string>
+    <string name="update_hint">Sprawdza listę wydań na GitHubie.</string>
+    <string name="update_checking">Sprawdzanie…</string>
+    <string name="update_up_to_date">Masz najnowszą wersję.</string>
+    <string name="update_available">Dostępna wersja %1$s</string>
+    <string name="update_download">Pobierz</string>
+    <string name="update_open_page">Pobierz ze strony wydania</string>
+    <string name="update_downloading">Pobieranie wersji %1$s… %2$s</string>
+    <string name="update_ready">Wersja %1$s jest gotowa do instalacji.</string>
+    <string name="update_install">Zainstaluj</string>
+    <string name="update_later">Później</string>
+    <string name="update_confirm_note">Android poprosi o potwierdzenie instalacji. Serwery i logowania zostaną.</string>
+    <string name="update_failed">Nie udało się sprawdzić ani pobrać aktualizacji.</string>
+    <string name="update_permission_title">Zezwól na instalowanie aktualizacji</string>
+    <string name="update_permission_body">Android pozwala aplikacji instalować aktualizacje dopiero po jednorazowej zgodzie. Włącz \"Zezwalaj z tego źródła\" dla LisekMovie, wróć i wybierz Zainstaluj jeszcze raz. Każdą instalację Android i tak każe potwierdzić.</string>
+    <string name="update_open_settings">Otwórz ustawienia</string>
+    <string name="update_install_failed">Nie udało się otworzyć instalatora ani ustawień Androida.</string>
 </resources>

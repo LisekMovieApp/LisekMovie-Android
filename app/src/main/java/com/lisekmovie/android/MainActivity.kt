@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Alignment
+import com.lisekmovie.android.ui.settings.SettingsScreen
+import com.lisekmovie.android.ui.settings.UpdateBar
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -64,6 +69,18 @@ class MainActivity : ComponentActivity() {
     /** Bumped when coming back from the player, so screens refresh progress. */
     private var resumeTick by mutableIntStateOf(0)
 
+    /** The settings page is open: the update bar stays hidden there. */
+    private var settingsOpen by mutableStateOf(false)
+
+    @Composable
+    private fun SettingsRoute(onBack: () -> Unit) {
+        DisposableEffect(Unit) {
+            settingsOpen = true
+            onDispose { settingsOpen = false }
+        }
+        SettingsScreen(app, onBack)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         followLanguage()
@@ -82,6 +99,8 @@ class MainActivity : ComponentActivity() {
                     key(session?.server?.id, session != null) {
                         if (session == null) AuthGraph() else MainGraph()
                     }
+                    // The settings page shows the update state itself, as "about" does on desktop.
+                    if (!settingsOpen) UpdateBar(app.updater, Modifier.align(Alignment.BottomCenter))
                 }
             }
         }
@@ -105,8 +124,10 @@ class MainActivity : ComponentActivity() {
                     onAdd = { nav.navigate("edit") },
                     onEdit = { id -> nav.navigate("edit?id=$id") },
                     onLogin = { id -> nav.navigate("login/$id") },
+                    onSettings = { nav.navigate("settings") { launchSingleTop = true } },
                 )
             }
+            composable("settings") { SettingsRoute(onBack = { nav.popBackStack() }) }
             composable("edit?id={id}", listOf(navArgument("id") { type = NavType.StringType; nullable = true })) { entry ->
                 EditServerScreen(
                     app = app,
@@ -171,6 +192,7 @@ class MainActivity : ComponentActivity() {
                         launchSingleTop = true
                     }
                 },
+                settings = { nav.navigate("settings") { launchSingleTop = true } },
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }
@@ -187,6 +209,7 @@ class MainActivity : ComponentActivity() {
             composable("live-tv") { LiveTvScreen(app, actions, resumeTick) }
             composable("person/{id}") { entry -> PersonScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
             composable("collection/{id}") { entry -> CollectionScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+            composable("settings") { SettingsRoute(onBack = { nav.popBackStack() }) }
         }
     }
 }

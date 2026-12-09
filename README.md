@@ -22,7 +22,7 @@ Status: **0.1.0, first version** (not yet built on a device; see "Not verified y
 - Android TV: leanback launcher entry and banner, D-pad focus with a gold ring on every
   element, overscan-safe margins.
 
-Not yet: search, my list, person pages, music, books, settings screen, self-signed
+Not yet: search, my list, person pages, music, books, playback settings, self-signed
 certificate pinning, MediaSession/background audio. See `docs/UI_PARITY_ANDROID.md`.
 
 ## Build
@@ -42,7 +42,27 @@ Release builds need your own signing key. Keep it out of the repository (`*.jks`
 ## Releases / signing
 
 Pushing a tag `v*` (for example `v0.1.0`) runs `.github/workflows/release.yml`. It builds
-`assembleRelease`, signs it, and uploads `LisekMovie-<version>.apk` to the GitHub Release.
+`assembleRelease`, signs it, and uploads `LisekMovie-<version>.apk` and `SHA256SUMS`
+(`sha256sum` format) to the GitHub Release.
+
+To publish a new version: raise `versionCode` by 1 and set `versionName` in
+`app/build.gradle.kts`, commit and push, then push a tag `v<versionName>`. The tag must match
+`versionName`: the app compares its own version with the release tags.
+
+### In-app updates
+
+Like the desktop client, the app checks this repository's GitHub Releases at start and every
+6 hours (Settings > "Check for updates at start"). It skips drafts, and pre-releases unless the
+installed version is one. With "Download updates automatically" on, it downloads the APK to
+`cache/updates` in the background, checks it against the release's `SHA256SUMS` and offers
+"Install"; a file that does not match is deleted and never installed. Android's installer then
+asks the user to confirm. The first time, Android also asks to allow "Install unknown apps" for
+LisekMovie; the app explains this and opens that settings page.
+
+Release builds refuse a release without `SHA256SUMS`. Debug builds accept one
+(`BuildConfig.UPDATE_ALLOW_UNVERIFIED`), only to test against `v0.1.0`, which was published
+before the checksums. An update installs over the old version only when both are signed with
+the same key.
 Every push to `main` and every pull request runs `.github/workflows/ci.yml`
 (`./gradlew assembleDebug lint`).
 

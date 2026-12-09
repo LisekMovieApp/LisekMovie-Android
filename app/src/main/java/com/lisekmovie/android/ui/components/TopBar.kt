@@ -52,7 +52,7 @@ object NavKey {
 
 /**
  * Navbar of the web panel: logo, Home, the video libraries, Live TV (when the
- * server has it) and My List as tabs, then search, "switch server" and "log out".
+ * server has it) and My List as tabs, then search, settings, "switch server" and "log out".
  * Tabs scroll sideways on narrow screens. [selectedKey] is a library id or a [NavKey].
  */
 @Composable
@@ -106,6 +106,7 @@ fun TopBar(
             item { NavTab(stringResource(R.string.nav_my_list), selectedKey == NavKey.MY_LIST, onClick = nav.myList) }
         }
         IconAction(R.drawable.ic_search, stringResource(R.string.search), nav.search)
+        IconAction(R.drawable.ic_tune, stringResource(R.string.settings_title), nav.settings)
         IconAction(R.drawable.ic_tv, stringResource(R.string.switch_server), nav.switchServer)
         IconAction(R.drawable.ic_logout, stringResource(R.string.log_out), nav.logout)
     }
