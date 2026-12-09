@@ -237,6 +237,34 @@ class ApiClient(
     }
 
     /** `POST /api/activity/heartbeat`: what the audio player plays. */
+    // ---- audiobooks ------------------------------------------------------------
+
+    /** `GET /api/audiobooks/{library}/books?q=&filter=&sort=`. */
+    suspend fun audiobooks(libraryId: String, query: String?, filter: String?, sort: String?): List<Audiobook> {
+        val params = listOfNotNull(
+            query?.trim()?.takeIf { it.isNotEmpty() }?.let { "q=${param(it)}" },
+            filter?.let { "filter=${param(it)}" },
+            sort?.let { "sort=${param(it)}" },
+        ).joinToString("&")
+        return get("api/audiobooks/${seg(libraryId)}/books" + if (params.isEmpty()) "" else "?$params")
+    }
+
+    suspend fun audiobook(id: String): AudiobookDetail = get("api/audiobooks/books/${seg(id)}")
+
+    /** Books the viewer is listening to. */
+    suspend fun audiobooksContinue(): List<Audiobook> = get("api/audiobooks/continue")
+
+    suspend fun audiobookProgress(id: String, progress: AudiobookProgress) {
+        send("PUT", "api/audiobooks/books/${seg(id)}/progress", JsonElement.serializer().nullable, encode(progress))
+    }
+
+    suspend fun addBookmark(bookId: String, position: Double, note: String? = null): Bookmark =
+        send("POST", "api/audiobooks/books/${seg(bookId)}/bookmarks", Bookmark.serializer(), encode(BookmarkRequest(position.coerceAtLeast(0.0), note)))
+
+    suspend fun deleteBookmark(id: String) {
+        send("DELETE", "api/audiobooks/bookmarks/${seg(id)}", JsonElement.serializer().nullable, null)
+    }
+
     suspend fun heartbeat(beat: Heartbeat) {
         send("POST", "api/activity/heartbeat", JsonElement.serializer().nullable, encode(beat))
     }

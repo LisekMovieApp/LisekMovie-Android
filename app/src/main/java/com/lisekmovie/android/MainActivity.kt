@@ -18,6 +18,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
+import com.lisekmovie.android.ui.books.AudiobookLibraryScreen
+import com.lisekmovie.android.ui.books.AudiobookScreen
+import com.lisekmovie.android.ui.books.BookMiniPlayer
+import com.lisekmovie.android.ui.books.BookPlayerScreen
 import com.lisekmovie.android.ui.music.AlbumScreen
 import com.lisekmovie.android.ui.music.ArtistScreen
 import com.lisekmovie.android.ui.music.MiniPlayer
@@ -97,7 +101,8 @@ class MainActivity : ComponentActivity() {
             nowPlayingOpen = true
             onDispose { nowPlayingOpen = false }
         }
-        NowPlayingScreen(app, nav, onBack)
+        val book by app.book.state.collectAsState()
+        if (book.active) BookPlayerScreen(app, nav, onBack) else NowPlayingScreen(app, nav, onBack)
     }
 
     @Composable
@@ -129,7 +134,10 @@ class MainActivity : ComponentActivity() {
                         if (session == null) AuthGraph() else MainGraph()
                     }
                     Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-                        if (session != null && !nowPlayingOpen) MiniPlayer(app, onOpen = { openNowPlaying++ })
+                        if (session != null && !nowPlayingOpen) {
+                            MiniPlayer(app, onOpen = { openNowPlaying++ })
+                            BookMiniPlayer(app, onOpen = { openNowPlaying++ })
+                        }
                         // The settings page shows the update state itself, as "about" does on desktop.
                         if (!settingsOpen) UpdateBar(app.updater)
                     }
@@ -199,7 +207,11 @@ class MainActivity : ComponentActivity() {
             Nav(
                 home = { nav.popBackStack("home", inclusive = false) },
                 library = { library ->
-                    val route = if (library.isMusic) "music/${library.id}" else "library/${library.id}"
+                    val route = when {
+                        library.isMusic -> "music/${library.id}"
+                        library.isAudiobooks -> "audiobooks/${library.id}"
+                        else -> "library/${library.id}"
+                    }
                     nav.navigate(route) {
                         popUpTo("home")
                         launchSingleTop = true
@@ -230,11 +242,12 @@ class MainActivity : ComponentActivity() {
                 artist = { id -> nav.navigate("artist/$id") },
                 playlist = { id -> nav.navigate("playlist/$id") },
                 nowPlaying = { nav.navigate("now-playing") { launchSingleTop = true } },
+                audiobook = { id -> nav.navigate("audiobook/$id") { launchSingleTop = true } },
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }
         LaunchedEffect(openNowPlaying) {
-            if (openNowPlaying > 0 && app.audio.state.value.active) actions.nowPlaying()
+            if (openNowPlaying > 0 && (app.audio.state.value.active || app.book.state.value.active)) actions.nowPlaying()
         }
         NavHost(nav, startDestination = "home") {
             composable("home") { HomeScreen(app, actions, resumeTick) }
@@ -256,6 +269,8 @@ class MainActivity : ComponentActivity() {
             composable("playlist/{id}") { entry ->
                 PlaylistScreen(app, entry.arguments?.getString("id").orEmpty(), actions, onDeleted = { nav.popBackStack() })
             }
+            composable("audiobooks/{id}") { entry -> AudiobookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+            composable("audiobook/{id}") { entry -> AudiobookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
             composable("now-playing") { NowPlayingRoute(actions, onBack = { nav.popBackStack() }) }
         }
     }

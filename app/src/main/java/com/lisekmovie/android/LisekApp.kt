@@ -11,6 +11,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.lisekmovie.android.data.ApiClient
 import com.lisekmovie.android.audio.AudioPlayer
+import com.lisekmovie.android.audio.BookPlayer
 import com.lisekmovie.android.data.AppSettings
 import com.lisekmovie.android.update.Updater
 import com.lisekmovie.android.data.AppLanguage
@@ -51,9 +52,16 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     private val audioLazy = lazy { AudioPlayer(this) }
     val audio: AudioPlayer by audioLazy
 
+    /** The audiobook player, on the same ExoPlayer and media session as music. */
+    private val bookLazy = lazy { BookPlayer(this) }
+    val book: BookPlayer by bookLazy
+
     /** Ends the music of the old session (on the main thread, where the player lives). */
     private fun stopAudio() {
-        if (audioLazy.isInitialized()) Handler(Looper.getMainLooper()).post { audio.sessionChanged() }
+        Handler(Looper.getMainLooper()).post {
+            if (bookLazy.isInitialized()) book.sessionChanged()
+            if (audioLazy.isInitialized()) audio.sessionChanged()
+        }
     }
 
     private val sessionState = MutableStateFlow<Session?>(null)

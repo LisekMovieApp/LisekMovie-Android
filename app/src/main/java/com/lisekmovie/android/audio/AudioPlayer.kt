@@ -122,6 +122,7 @@ class AudioPlayer(private val app: LisekApp) {
     /** Replaces the queue with [list] and plays from [index]; [shuffle] plays it in random order. */
     fun play(list: List<Track>, index: Int = 0, shuffle: Boolean = false) {
         if (list.isEmpty()) return
+        app.book.yieldToMusic()
         leave()
         tracks.clear()
         offsets.clear()
@@ -140,7 +141,7 @@ class AudioPlayer(private val app: LisekApp) {
     fun enqueue(list: List<Track>) {
         if (list.isEmpty()) return
         val p = player
-        if (p.mediaItemCount == 0) {
+        if (p.mediaItemCount == 0 || app.book.state.value.active) {
             play(list)
             return
         }
@@ -151,7 +152,7 @@ class AudioPlayer(private val app: LisekApp) {
     /** Plays [list] right after the current track. */
     fun playNext(list: List<Track>) {
         val p = player
-        if (p.mediaItemCount == 0) {
+        if (p.mediaItemCount == 0 || app.book.state.value.active) {
             play(list)
             return
         }
@@ -437,11 +438,16 @@ class AudioPlayer(private val app: LisekApp) {
         app.appScope.launch { runCatching { app.api.heartbeat(beat) } }
     }
 
-    /** Binds [AudioService], so the session (notification, controls) lives while music plays. */
-    private fun bindService() {
+    /** Binds [AudioService], so the session (notification, controls) lives while audio plays. */
+    internal fun bindService() {
         if (controller != null) return
         val token = SessionToken(app, ComponentName(app, AudioService::class.java))
         controller = MediaController.Builder(app, token).buildAsync()
+    }
+
+    internal fun unbindService() {
+        controller?.let(MediaController::releaseFuture)
+        controller = null
     }
 
     companion object {

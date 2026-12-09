@@ -39,11 +39,13 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.data.Audiobook
 import com.lisekmovie.android.data.HomeFeed
 import com.lisekmovie.android.data.Library
 import com.lisekmovie.android.data.MediaItem
 import com.lisekmovie.android.data.WatchState
 import com.lisekmovie.android.ui.Load
+import com.lisekmovie.android.ui.books.BookCard
 import com.lisekmovie.android.ui.components.ErrorState
 import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.LisekButton
@@ -64,6 +66,7 @@ import kotlinx.coroutines.delay
 data class HomeData(
     val feed: HomeFeed,
     val continueWatching: List<WatchState>,
+    val continueListening: List<Audiobook> = emptyList(),
     val libraries: List<Library>,
 )
 
@@ -87,8 +90,9 @@ data class Nav(
     val album: (String) -> Unit = {},
     val artist: (String) -> Unit = {},
     val playlist: (String) -> Unit = {},
-    /** The full music player. */
+    /** The full music (or audiobook) player. */
     val nowPlaying: () -> Unit = {},
+    val audiobook: (String) -> Unit = {},
 )
 
 /** Home: hero, continue watching, Top 10 and the server's rows (`GET /api/home`). */
@@ -99,7 +103,8 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
             val feed = async { app.api.home() }
             val list = async { runCatching { app.api.watchList() }.getOrDefault(emptyList()) }
             val libraries = async { app.api.libraries().filter { it.isShown } }
-            HomeData(feed.await(), list.await().filter { it.inProgress }, libraries.await())
+            val books = async { runCatching { app.api.audiobooksContinue() }.getOrDefault(emptyList()) }
+            HomeData(feed.await(), list.await().filter { it.inProgress }, books.await(), libraries.await())
         }
     }
     // Back from the player: refresh "continue watching" quietly.
@@ -161,6 +166,15 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                             progress = entry.progress,
                             onClick = { nav.play(entry.id, false) },
                         )
+                    }
+                }
+            }
+        }
+        if (data.continueListening.isNotEmpty()) {
+            item {
+                MediaRow(stringResource(R.string.row_continue_listening)) {
+                    items(data.continueListening, key = { "ab-" + it.id }) { book ->
+                        BookCard(app, book, { nav.audiobook(book.id) })
                     }
                 }
             }

@@ -114,8 +114,10 @@ data class Library(
 
     val isMusic: Boolean get() = libraryType == "music"
 
+    val isAudiobooks: Boolean get() = libraryType == "audiobooks"
+
     /** Libraries this version shows in the top bar. */
-    val isShown: Boolean get() = isVideo || isMusic
+    val isShown: Boolean get() = isVideo || isMusic || isAudiobooks
 }
 
 @Serializable
