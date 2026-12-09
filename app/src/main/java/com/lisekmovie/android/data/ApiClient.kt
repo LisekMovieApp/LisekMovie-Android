@@ -187,6 +187,60 @@ class ApiClient(
         if (e.status == 404) null else throw e
     }
 
+    // ---- music (desktop lisek-core client.rs) ------------------------------------
+
+    /** `GET /api/music/{library}/albums|artists|tracks` with a title filter and paging. */
+    suspend fun musicAlbums(libraryId: String, query: String?, limit: Int, offset: Int): List<Album> =
+        get(musicList(libraryId, "albums", query, limit, offset))
+
+    suspend fun musicArtists(libraryId: String, query: String?, limit: Int, offset: Int): List<Artist> =
+        get(musicList(libraryId, "artists", query, limit, offset))
+
+    suspend fun musicTracks(libraryId: String, query: String?, limit: Int, offset: Int): List<Track> =
+        get(musicList(libraryId, "tracks", query, limit, offset))
+
+    private fun musicList(libraryId: String, kind: String, query: String?, limit: Int, offset: Int): String {
+        val q = query?.trim()?.takeIf { it.isNotEmpty() }?.let { "&q=${param(it)}" }.orEmpty()
+        return "api/music/${seg(libraryId)}/$kind?limit=$limit&offset=$offset$q"
+    }
+
+    suspend fun album(id: String): AlbumDetail = get("api/music/albums/${seg(id)}")
+    suspend fun artist(id: String): ArtistDetail = get("api/music/artists/${seg(id)}")
+
+    /** The account's liked tracks. */
+    suspend fun likedTracks(): List<Track> = get("api/music/liked")
+
+    suspend fun likeTrack(id: String, liked: Boolean) {
+        send("PUT", "api/music/tracks/${seg(id)}/like", JsonElement.serializer().nullable, encode(LikeRequest(liked)))
+    }
+
+    /** Lyrics of a track, or null when it has none. */
+    suspend fun lyrics(id: String): Lyrics? = try {
+        get<Lyrics>("api/music/tracks/${seg(id)}/lyrics").takeIf { it.text.isNotBlank() }
+    } catch (e: ApiException) {
+        if (e.status == 404) null else throw e
+    }
+
+    suspend fun playlists(): List<Playlist> = get("api/music/playlists")
+    suspend fun playlist(id: String): PlaylistDetail = get("api/music/playlists/${seg(id)}")
+
+    /** A new playlist with [trackIds]; returns its id. */
+    suspend fun createPlaylist(name: String, trackIds: List<String>): String =
+        send("POST", "api/music/playlists", CreatedPlaylist.serializer(), encode(PlaylistRequest(name.trim(), trackIds))).id
+
+    suspend fun addToPlaylist(id: String, trackIds: List<String>) {
+        send("POST", "api/music/playlists/${seg(id)}/tracks", JsonElement.serializer().nullable, encode(TrackIdsRequest(trackIds)))
+    }
+
+    suspend fun deletePlaylist(id: String) {
+        send("DELETE", "api/music/playlists/${seg(id)}", JsonElement.serializer().nullable, null)
+    }
+
+    /** `POST /api/activity/heartbeat`: what the audio player plays. */
+    suspend fun heartbeat(beat: Heartbeat) {
+        send("POST", "api/activity/heartbeat", JsonElement.serializer().nullable, encode(beat))
+    }
+
     // ---- URLs ------------------------------------------------------------------
 
     /** Absolute URL of a server-relative path (`poster_url`, `stream_url`, ...). */

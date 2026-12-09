@@ -2,12 +2,15 @@ package com.lisekmovie.android
 
 import android.app.Application
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.lisekmovie.android.data.ApiClient
+import com.lisekmovie.android.audio.AudioPlayer
 import com.lisekmovie.android.data.AppSettings
 import com.lisekmovie.android.update.Updater
 import com.lisekmovie.android.data.AppLanguage
@@ -40,8 +43,18 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     lateinit var updater: Updater
         private set
 
-    /** Client for images: adds the session header for the signed-in server only. */
-    private lateinit var imageHttp: OkHttpClient
+    /** Client for images and music streams: adds the session header for the signed-in server only. */
+    lateinit var mediaHttp: OkHttpClient
+        private set
+
+    /** The music player (background playback through AudioService). */
+    private val audioLazy = lazy { AudioPlayer(this) }
+    val audio: AudioPlayer by audioLazy
+
+    /** Ends the music of the old session (on the main thread, where the player lives). */
+    private fun stopAudio() {
+        if (audioLazy.isInitialized()) Handler(Looper.getMainLooper()).post { audio.sessionChanged() }
+    }
 
     private val sessionState = MutableStateFlow<Session?>(null)
     private val serversState = MutableStateFlow<List<ServerEntry>>(emptyList())
@@ -75,7 +88,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
             session = { sessionState.value },
             onUnauthorized = ::sessionExpired,
         )
-        imageHttp = http.newBuilder().addInterceptor(sessionHeader()).build()
+        mediaHttp = http.newBuilder().addInterceptor(sessionHeader()).build()
         settings = AppSettings(this)
         updater = Updater(this, http, settings, appScope)
         updater.start()
@@ -105,6 +118,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
 
     /** Back to the server list; the session stays saved for a quick switch back. */
     fun switchServer() {
+        stopAudio()
         store.lastServerId = null
         sessionState.value = null
     }
@@ -123,7 +137,10 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     }
 
     fun removeServer(id: String) {
-        if (sessionState.value?.server?.id == id) sessionState.value = null
+        if (sessionState.value?.server?.id == id) {
+            stopAudio()
+            sessionState.value = null
+        }
         store.remove(id)
         serversState.value = sortedServers()
     }
@@ -139,6 +156,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
 
     private fun sessionExpired() {
         val current = sessionState.value ?: return
+        stopAudio()
         store.clearToken(current.server.id)
         expiredServerId.value = current.server.id
         sessionState.value = null
@@ -154,7 +172,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { imageHttp })) }
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { mediaHttp })) }
             .crossfade(true)
             .build()
 

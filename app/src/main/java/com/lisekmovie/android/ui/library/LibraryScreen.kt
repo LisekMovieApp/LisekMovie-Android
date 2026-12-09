@@ -84,7 +84,7 @@ class LibraryViewModel(private val app: LisekApp, private val libraryId: String)
 
     init {
         viewModelScope.launch {
-            runCatching { app.api.libraries().filter { it.isVideo } }
+            runCatching { app.api.libraries().filter { it.isShown } }
                 .onSuccess { list -> mutable.value = mutable.value.copy(libraries = list) }
         }
         loadLetters()

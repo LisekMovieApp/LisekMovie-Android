@@ -67,7 +67,7 @@ import com.lisekmovie.android.ui.theme.Tokens
 /** The video libraries for the top bar; loaded once per screen, empty until then. */
 @Composable
 internal fun rememberLibraries(app: LisekApp): List<Library> {
-    val load = rememberLoad("libraries") { app.api.libraries().filter { it.isVideo } }
+    val load = rememberLoad("libraries") { app.api.libraries().filter { it.isShown } }
     val state by load.state.collectAsState()
     return (state as? Load.Ok)?.value.orEmpty()
 }

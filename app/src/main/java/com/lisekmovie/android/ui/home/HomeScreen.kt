@@ -84,6 +84,11 @@ data class Nav(
     val liveTv: () -> Unit,
     /** Settings and "about" (updates). */
     val settings: () -> Unit = {},
+    val album: (String) -> Unit = {},
+    val artist: (String) -> Unit = {},
+    val playlist: (String) -> Unit = {},
+    /** The full music player. */
+    val nowPlaying: () -> Unit = {},
 )
 
 /** Home: hero, continue watching, Top 10 and the server's rows (`GET /api/home`). */
@@ -93,7 +98,7 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
         coroutineScope {
             val feed = async { app.api.home() }
             val list = async { runCatching { app.api.watchList() }.getOrDefault(emptyList()) }
-            val libraries = async { app.api.libraries().filter { it.isVideo } }
+            val libraries = async { app.api.libraries().filter { it.isShown } }
             HomeData(feed.await(), list.await().filter { it.inProgress }, libraries.await())
         }
     }

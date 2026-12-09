@@ -109,8 +109,13 @@ data class Library(
     val name: String = "",
     @SerialName("library_type") val libraryType: String = "",
 ) {
-    /** Libraries this first version can show: films and series. */
+    /** Films and series: a poster grid with details pages. */
     val isVideo: Boolean get() = libraryType == "movies" || libraryType == "tv_shows"
+
+    val isMusic: Boolean get() = libraryType == "music"
+
+    /** Libraries this version shows in the top bar. */
+    val isShown: Boolean get() = isVideo || isMusic
 }
 
 @Serializable

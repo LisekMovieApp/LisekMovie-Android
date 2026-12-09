@@ -186,7 +186,7 @@ fun UpdateBar(updater: Updater, modifier: Modifier = Modifier) {
  * a moment after the first frame, and the D-pad must start on the main button.
  */
 @Composable
-private fun FocusSoon(focus: FocusRequester) {
+fun FocusSoon(focus: FocusRequester) {
     LaunchedEffect(focus) {
         repeat(5) {
             delay(200)

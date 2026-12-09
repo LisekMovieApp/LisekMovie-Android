@@ -18,6 +18,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,19 +101,9 @@ fun TopBar(
         }
     }
     fun focusIf(key: String) = if (key == selectedKey) Modifier.focusRequester(selectedFocus) else Modifier
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = dimens.pageX, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Image(
-            painterResource(R.drawable.logo_text),
-            contentDescription = "LisekMovie",
-            modifier = Modifier.height(if (dimens.isTv) 44.dp else 36.dp),
-        )
+    val tabs = @Composable { m: Modifier ->
         LazyRow(
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+            modifier = m,
             state = tabsState,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -136,13 +130,26 @@ fun TopBar(
                 )
             }
         }
-        IconAction(R.drawable.ic_search, stringResource(R.string.search), nav.search)
-        IconAction(R.drawable.ic_tune, stringResource(R.string.settings_title), nav.settings)
-        IconAction(R.drawable.ic_tv, stringResource(R.string.switch_server), nav.switchServer)
-        IconAction(R.drawable.ic_logout, stringResource(R.string.log_out), nav.logout)
+    }
+    // A phone has no room for the tabs beside the logo and the icons: they get a row
+    // of their own below (the web panel's mobile navbar does the same).
+    val compact = !dimens.isTv && LocalConfiguration.current.screenWidthDp < 600
+    Column(Modifier.fillMaxWidth().padding(horizontal = dimens.pageX, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Image(
+                painterResource(R.drawable.logo_text),
+                contentDescription = "LisekMovie",
+                modifier = Modifier.height(if (dimens.isTv) 44.dp else 36.dp),
+            )
+            if (compact) Spacer(Modifier.weight(1f)) else tabs(Modifier.weight(1f).padding(horizontal = 8.dp))
+            IconAction(R.drawable.ic_search, stringResource(R.string.search), nav.search)
+            IconAction(R.drawable.ic_tune, stringResource(R.string.settings_title), nav.settings)
+            IconAction(R.drawable.ic_tv, stringResource(R.string.switch_server), nav.switchServer)
+            IconAction(R.drawable.ic_logout, stringResource(R.string.log_out), nav.logout)
+        }
+        if (compact) tabs(Modifier.fillMaxWidth().padding(top = 4.dp))
     }
 }
-
 @Composable
 private fun NavTab(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
@@ -167,11 +174,13 @@ private fun NavTab(text: String, selected: Boolean, modifier: Modifier = Modifie
 private fun rememberLiveTvAvailable(): Boolean {
     val app = LocalContext.current.applicationContext as? LisekApp ?: return false
     val api = app.api
-    val cached = LiveTvCache.value.takeIf { LiveTvCache.api === api }
-    val available by produceState(cached ?: false, api) {
+    // Per server: the answer of the previous server must not show here.
+    val server = app.session.collectAsState().value?.server?.id
+    val cached = LiveTvCache.value.takeIf { LiveTvCache.server == server }
+    val available by produceState(cached ?: false, server) {
         if (cached == null) {
             val result = runCatching { api.liveTvAvailable() }.getOrDefault(false)
-            LiveTvCache.api = api
+            LiveTvCache.server = server
             LiveTvCache.value = result
             value = result
         }
@@ -180,6 +189,6 @@ private fun rememberLiveTvAvailable(): Boolean {
 }
 
 private object LiveTvCache {
-    var api: Any? = null
+    var server: String? = null
     var value: Boolean? = null
 }

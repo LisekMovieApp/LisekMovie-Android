@@ -16,6 +16,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
+import android.content.Intent
+import androidx.compose.foundation.layout.Column
+import com.lisekmovie.android.ui.music.AlbumScreen
+import com.lisekmovie.android.ui.music.ArtistScreen
+import com.lisekmovie.android.ui.music.MiniPlayer
+import com.lisekmovie.android.ui.music.MusicLibraryScreen
+import com.lisekmovie.android.ui.music.NowPlayingScreen
+import com.lisekmovie.android.ui.music.PlaylistScreen
 import com.lisekmovie.android.ui.settings.SettingsScreen
 import com.lisekmovie.android.ui.settings.UpdateBar
 import androidx.compose.runtime.collectAsState
@@ -72,6 +80,26 @@ class MainActivity : ComponentActivity() {
     /** The settings page is open: the update bar stays hidden there. */
     private var settingsOpen by mutableStateOf(false)
 
+    /** The full music player is open: the mini player stays hidden there. */
+    private var nowPlayingOpen by mutableStateOf(false)
+
+    /** Set by the music notification: the main graph opens the full player. */
+    private var openNowPlaying by mutableIntStateOf(0)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == ACTION_NOW_PLAYING) openNowPlaying++
+    }
+
+    @Composable
+    private fun NowPlayingRoute(nav: Nav, onBack: () -> Unit) {
+        DisposableEffect(Unit) {
+            nowPlayingOpen = true
+            onDispose { nowPlayingOpen = false }
+        }
+        NowPlayingScreen(app, nav, onBack)
+    }
+
     @Composable
     private fun SettingsRoute(onBack: () -> Unit) {
         DisposableEffect(Unit) {
@@ -85,6 +113,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         followLanguage()
         enableEdgeToEdge()
+        if (intent?.action == ACTION_NOW_PLAYING) openNowPlaying++
         val isTv = Capabilities.isTv(this)
         setContent {
             LisekTheme(isTv = isTv) {
@@ -99,8 +128,11 @@ class MainActivity : ComponentActivity() {
                     key(session?.server?.id, session != null) {
                         if (session == null) AuthGraph() else MainGraph()
                     }
-                    // The settings page shows the update state itself, as "about" does on desktop.
-                    if (!settingsOpen) UpdateBar(app.updater, Modifier.align(Alignment.BottomCenter))
+                    Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (session != null && !nowPlayingOpen) MiniPlayer(app, onOpen = { openNowPlaying++ })
+                        // The settings page shows the update state itself, as "about" does on desktop.
+                        if (!settingsOpen) UpdateBar(app.updater)
+                    }
                 }
             }
         }
@@ -167,7 +199,8 @@ class MainActivity : ComponentActivity() {
             Nav(
                 home = { nav.popBackStack("home", inclusive = false) },
                 library = { library ->
-                    nav.navigate("library/${library.id}") {
+                    val route = if (library.isMusic) "music/${library.id}" else "library/${library.id}"
+                    nav.navigate(route) {
                         popUpTo("home")
                         launchSingleTop = true
                     }
@@ -193,9 +226,16 @@ class MainActivity : ComponentActivity() {
                     }
                 },
                 settings = { nav.navigate("settings") { launchSingleTop = true } },
+                album = { id -> nav.navigate("album/$id") },
+                artist = { id -> nav.navigate("artist/$id") },
+                playlist = { id -> nav.navigate("playlist/$id") },
+                nowPlaying = { nav.navigate("now-playing") { launchSingleTop = true } },
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }
+        LaunchedEffect(openNowPlaying) {
+            if (openNowPlaying > 0 && app.audio.state.value.active) actions.nowPlaying()
+        }
         NavHost(nav, startDestination = "home") {
             composable("home") { HomeScreen(app, actions, resumeTick) }
             composable("library/{id}") { entry ->
@@ -210,6 +250,18 @@ class MainActivity : ComponentActivity() {
             composable("person/{id}") { entry -> PersonScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
             composable("collection/{id}") { entry -> CollectionScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
             composable("settings") { SettingsRoute(onBack = { nav.popBackStack() }) }
+            composable("music/{id}") { entry -> MusicLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+            composable("album/{id}") { entry -> AlbumScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+            composable("artist/{id}") { entry -> ArtistScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+            composable("playlist/{id}") { entry ->
+                PlaylistScreen(app, entry.arguments?.getString("id").orEmpty(), actions, onDeleted = { nav.popBackStack() })
+            }
+            composable("now-playing") { NowPlayingRoute(actions, onBack = { nav.popBackStack() }) }
         }
+    }
+
+    companion object {
+        /** Opens the full music player (from the playback notification). */
+        const val ACTION_NOW_PLAYING = "com.lisekmovie.android.NOW_PLAYING"
     }
 }

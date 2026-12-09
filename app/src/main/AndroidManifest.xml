@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Opens Android's installer for a downloaded update; the user still confirms every install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Music keeps playing in the background, with the playback notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <!-- One APK for phones and Android TV: no touch screen or leanback required. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -45,6 +49,16 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:theme="@style/Theme.LisekMovie.Player" />
+
+        <!-- Background music (AudioPlayer in a MediaSession). -->
+        <service
+            android:name=".audio.AudioService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaSessionService" />
+            </intent-filter>
+        </service>
 
         <!-- Hands a downloaded update (cache/updates) to the installer. -->
         <provider
