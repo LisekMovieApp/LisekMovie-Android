@@ -46,6 +46,8 @@ import com.lisekmovie.android.data.MediaItem
 import com.lisekmovie.android.data.WatchState
 import com.lisekmovie.android.ui.Load
 import com.lisekmovie.android.ui.books.BookCard
+import com.lisekmovie.android.ui.books.EbookCard
+import com.lisekmovie.android.data.Ebook
 import com.lisekmovie.android.ui.components.ErrorState
 import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.LisekButton
@@ -68,6 +70,7 @@ data class HomeData(
     val continueWatching: List<WatchState>,
     val continueListening: List<Audiobook> = emptyList(),
     val libraries: List<Library>,
+    val continueReading: List<Ebook> = emptyList(),
 )
 
 /** Navigation callbacks shared by the signed-in screens. */
@@ -95,6 +98,9 @@ data class Nav(
     val audiobook: (String) -> Unit = {},
     /** Plays with the audio stream and subtitles picked on the details page (null: settings). */
     val playWith: (itemId: String, startOver: Boolean, audio: Int?, subtitle: String?) -> Unit = { id, startOver, _, _ -> play(id, startOver) },
+    val ebook: (String) -> Unit = {},
+    /** Opens the reader on one file of a book. */
+    val read: (bookId: String, fileId: String) -> Unit = { _, _ -> },
 )
 
 /** Home: hero, continue watching, Top 10 and the server's rows (`GET /api/home`). */
@@ -106,7 +112,8 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
             val list = async { runCatching { app.api.watchList() }.getOrDefault(emptyList()) }
             val libraries = async { app.api.libraries().filter { it.isShown } }
             val books = async { runCatching { app.api.audiobooksContinue() }.getOrDefault(emptyList()) }
-            HomeData(feed.await(), list.await().filter { it.inProgress }, books.await(), libraries.await())
+            val reading = async { runCatching { app.api.ebooksContinue() }.getOrDefault(emptyList()) }
+            HomeData(feed.await(), list.await().filter { it.inProgress }, books.await(), libraries.await(), reading.await())
         }
     }
     // Back from the player: refresh "continue watching" quietly.
@@ -177,6 +184,15 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                 MediaRow(stringResource(R.string.row_continue_listening)) {
                     items(data.continueListening, key = { "ab-" + it.id }) { book ->
                         BookCard(app, book, { nav.audiobook(book.id) })
+                    }
+                }
+            }
+        }
+        if (data.continueReading.isNotEmpty()) {
+            item {
+                MediaRow(stringResource(R.string.row_continue_reading)) {
+                    items(data.continueReading, key = { "eb-" + it.id }) { book ->
+                        EbookCard(app, book, { nav.ebook(book.id) })
                     }
                 }
             }

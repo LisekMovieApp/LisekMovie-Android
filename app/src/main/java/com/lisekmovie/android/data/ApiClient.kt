@@ -84,6 +84,65 @@ class ApiClient(
     /** `GET /api/auth/me`: the signed-in account, for its interface language. */
     suspend fun me(): User = get("api/auth/me")
 
+    // ---- e-books -----------------------------------------------------------------
+
+    /** `GET /api/ebooks/{library}/books?q=&filter=&sort=`. */
+    suspend fun ebooks(libraryId: String, query: String?, filter: String?, sort: String): List<Ebook> {
+        val params = listOfNotNull(
+            "sort=" + param(sort),
+            filter?.let { "filter=" + param(it) },
+            query?.let { "q=" + param(it) },
+        ).joinToString("&")
+        return get("api/ebooks/${seg(libraryId)}/books?$params")
+    }
+
+    suspend fun ebook(id: String): EbookDetail = get("api/ebooks/books/${seg(id)}")
+
+    suspend fun ebooksContinue(): List<Ebook> = get("api/ebooks/continue")
+
+    suspend fun comic(fileId: String): ComicInfo = get("api/ebooks/files/${seg(fileId)}/pages")
+
+    suspend fun ebookProgress(bookId: String, progress: EbookProgressRequest) {
+        send("PUT", "api/ebooks/books/${seg(bookId)}/progress", JsonElement.serializer().nullable, encode(progress))
+    }
+
+    /** A server file as text (a book's cleaned HTML or its text). */
+    suspend fun text(path: String): String = raw(path) { it.body?.string().orEmpty() }
+
+    /**
+     * Saves a server file to [target] (through a temporary file, so a broken download
+     * never looks complete); returns its Content-Type.
+     */
+    suspend fun download(path: String, target: java.io.File): String? = raw(path) { r ->
+        target.parentFile?.mkdirs()
+        val part = java.io.File(target.path + ".part")
+        r.body?.byteStream()?.use { input -> part.outputStream().use { input.copyTo(it) } }
+        if (!part.renameTo(target)) {
+            target.delete()
+            if (!part.renameTo(target)) throw ApiException(0, "save")
+        }
+        r.header("Content-Type")
+    }
+
+    private suspend fun <T> raw(path: String, read: (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
+        val base = session()?.baseUrl ?: throw ApiException(401, "missing_token")
+        val auth = authorization() ?: throw ApiException(401, "missing_token")
+        val request = Request.Builder().url(join(base, path)).header("Authorization", auth).build()
+        val response = try {
+            http.newCall(request).execute()
+        } catch (e: IOException) {
+            throw ApiException(0, "connect", e.message)
+        }
+        response.use { r ->
+            if (!r.isSuccessful) {
+                val code = runCatching { json.decodeFromString<ErrorBody>(r.body?.string().orEmpty()).errorCode }.getOrNull()
+                if (r.code == 401) onUnauthorized()
+                throw ApiException(r.code, code)
+            }
+            read(r)
+        }
+    }
+
     /** One row of a library page. */
     suspend fun libraryRow(libraryId: String, row: LibraryRow): List<MediaItem> =
         get<LibraryRowResponse>("api/libraries/${seg(libraryId)}/${row.path}").items

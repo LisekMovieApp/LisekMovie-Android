@@ -20,6 +20,9 @@ import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import com.lisekmovie.android.ui.books.AudiobookLibraryScreen
 import com.lisekmovie.android.ui.books.AudiobookScreen
+import com.lisekmovie.android.ui.books.EbookLibraryScreen
+import com.lisekmovie.android.ui.books.EbookScreen
+import com.lisekmovie.android.ui.reader.ReaderScreen
 import com.lisekmovie.android.ui.books.BookMiniPlayer
 import com.lisekmovie.android.ui.books.BookPlayerScreen
 import com.lisekmovie.android.ui.music.AlbumScreen
@@ -210,6 +213,7 @@ class MainActivity : ComponentActivity() {
                     val route = when {
                         library.isMusic -> "music/${library.id}"
                         library.isAudiobooks -> "audiobooks/${library.id}"
+                        library.isEbooks -> "ebooks/${library.id}"
                         else -> "library/${library.id}"
                     }
                     nav.navigate(route) {
@@ -220,7 +224,7 @@ class MainActivity : ComponentActivity() {
                 details = { id -> nav.navigate("details/$id") },
                 play = { id, startOver -> startActivity(PlayerActivity.intent(this, id, startOver)) },
                 playAt = { id, seconds -> startActivity(PlayerActivity.intent(this, id, startOver = false, startAt = seconds)) },
-            playWith = { id, startOver, audio, subtitle ->
+                playWith = { id, startOver, audio, subtitle ->
                 startActivity(PlayerActivity.intent(this, id, startOver, audio = audio, subtitle = subtitle))
             },
                 switchServer = { app.switchServer() },
@@ -246,6 +250,8 @@ class MainActivity : ComponentActivity() {
                 playlist = { id -> nav.navigate("playlist/$id") },
                 nowPlaying = { nav.navigate("now-playing") { launchSingleTop = true } },
                 audiobook = { id -> nav.navigate("audiobook/$id") { launchSingleTop = true } },
+                ebook = { id -> nav.navigate("ebook/$id") { launchSingleTop = true } },
+                read = { book, file -> nav.navigate("read/$book/$file") { launchSingleTop = true } },
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }
@@ -274,6 +280,11 @@ class MainActivity : ComponentActivity() {
             }
             composable("audiobooks/{id}") { entry -> AudiobookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
             composable("audiobook/{id}") { entry -> AudiobookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+            composable("ebooks/{id}") { entry -> EbookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+            composable("ebook/{id}") { entry -> EbookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+            composable("read/{book}/{file}") { entry ->
+                ReaderScreen(app, entry.arguments?.getString("book").orEmpty(), entry.arguments?.getString("file").orEmpty(), onClose = { nav.popBackStack() })
+            }
             composable("now-playing") { NowPlayingRoute(actions, onBack = { nav.popBackStack() }) }
         }
     }
