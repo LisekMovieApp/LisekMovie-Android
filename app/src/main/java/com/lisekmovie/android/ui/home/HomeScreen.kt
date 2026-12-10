@@ -64,6 +64,8 @@ import com.lisekmovie.android.ui.theme.Tokens
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.lisekmovie.android.tv.TvHome
 
 data class HomeData(
     val feed: HomeFeed,
@@ -113,7 +115,10 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
             val libraries = async { app.api.libraries().filter { it.isShown } }
             val books = async { runCatching { app.api.audiobooksContinue() }.getOrDefault(emptyList()) }
             val reading = async { runCatching { app.api.ebooksContinue() }.getOrDefault(emptyList()) }
-            HomeData(feed.await(), list.await().filter { it.inProgress }, books.await(), libraries.await(), reading.await())
+            HomeData(feed.await(), list.await().filter { it.inProgress }, books.await(), libraries.await(), reading.await()).also { data ->
+                // The TV home screen: Watch Next and the app's channel follow this page.
+                app.appScope.launch { TvHome.update(app, data.continueWatching, data.feed.top10.ifEmpty { data.feed.recentlyAdded }) }
+            }
         }
     }
     // Back from the player: refresh "continue watching" quietly.
@@ -123,7 +128,12 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
     Box(Modifier.fillMaxSize().background(Tokens.Base)) {
         when (val s = state) {
             Load.Loading -> Loading()
-            is Load.Failed -> ErrorState(stringResource(errorMessage(s.error).takeIf { it != R.string.error_generic } ?: R.string.load_failed), { load.reload() })
+            is Load.Failed -> ErrorState(
+                stringResource(errorMessage(s.error).takeIf { it != R.string.error_generic } ?: R.string.load_failed),
+                { load.reload() },
+                // Without the page there is no top bar: the way to the server list (and its certificate).
+                onServers = nav.switchServer,
+            )
             is Load.Ok -> HomeContent(app, s.value, nav)
         }
     }

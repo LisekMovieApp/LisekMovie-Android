@@ -55,6 +55,8 @@ inline fun <reified T> rememberLoad(key: String, noinline loader: suspend () -> 
 fun errorMessage(error: Throwable): Int {
     val e = error as? ApiException ?: return R.string.error_generic
     return when {
+        e.certificate is com.lisekmovie.android.data.CertificateIssue.Changed -> R.string.error_certificate_changed
+        e.certificate != null -> R.string.error_certificate_untrusted
         e.status == 0 -> R.string.error_connect
         e.code == "invalid_credentials" -> R.string.error_invalid_credentials
         e.status == 429 -> R.string.error_too_many_attempts

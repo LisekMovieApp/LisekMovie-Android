@@ -1,5 +1,6 @@
 package com.lisekmovie.android.data
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -19,6 +20,8 @@ data class ServerEntry(
     val serverId: String? = null,
     val username: String? = null,
     val lastUsedAt: Long = 0,
+    /** SHA-256 of the certificate the user accepted for this server (self-signed HTTPS), or null. */
+    @SerialName("cert_sha256") val certSha256: String? = null,
 ) {
     val baseUrl: HttpUrl? get() = url.toHttpUrlOrNull()
 }

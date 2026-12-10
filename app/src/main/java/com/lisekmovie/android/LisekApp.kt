@@ -14,6 +14,11 @@ import com.lisekmovie.android.audio.AudioPlayer
 import com.lisekmovie.android.audio.BookPlayer
 import com.lisekmovie.android.data.AppSettings
 import com.lisekmovie.android.update.Updater
+import com.lisekmovie.android.tv.TvHome
+import com.lisekmovie.android.data.Fingerprints
+import com.lisekmovie.android.data.PinningTrust
+import okhttp3.HttpUrl
+import java.util.concurrent.ConcurrentHashMap
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.ClientInfo
 import com.lisekmovie.android.data.PlaybackStore
@@ -84,7 +89,9 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         store = ServerStore(this)
-        http = OkHttpClient.Builder()
+        refreshPins()
+        // Every client (API, images, streams, updates) checks certificates the same way (data/Tls.kt).
+        http = PinningTrust(::pinFor).install(OkHttpClient.Builder())
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
@@ -152,12 +159,42 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         val current = sessionState.value ?: return
         api.logout()
         store.clearToken(current.server.id)
+        TvHome.clear(this)
         switchServer()
     }
 
     fun saveServer(entry: ServerEntry) {
         store.upsert(entry)
+        refreshPins()
         serversState.value = sortedServers()
+    }
+
+    // ---- accepted certificates (data/Tls.kt) ----------------------------------------------
+
+    /** Certificates accepted on the add-server page and not saved yet, by `host:port`. */
+    private val acceptedPins = ConcurrentHashMap<String, String>()
+
+    @Volatile
+    private var savedPins: Map<String, String> = emptyMap()
+
+    /** The fingerprint accepted for `host:port`, or null: the system decides. */
+    fun pinFor(key: String): String? = acceptedPins[key] ?: savedPins[key]
+
+    fun pinFor(url: HttpUrl): String? = pinFor(Fingerprints.key(url.host, url.port))
+
+    /** The user accepted this certificate for [url] (after seeing its fingerprint). */
+    fun acceptCertificate(url: HttpUrl, sha256: String) {
+        acceptedPins[Fingerprints.key(url.host, url.port)] = sha256
+        // Connections made with the old decision are not reused.
+        http.connectionPool.evictAll()
+    }
+
+    private fun refreshPins() {
+        savedPins = store.servers().mapNotNull { s ->
+            val url = s.baseUrl ?: return@mapNotNull null
+            val pin = s.certSha256 ?: return@mapNotNull null
+            Fingerprints.key(url.host, url.port) to pin
+        }.toMap()
     }
 
     fun removeServer(id: String) {
@@ -166,6 +203,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
             sessionState.value = null
         }
         store.remove(id)
+        refreshPins()
         serversState.value = sortedServers()
     }
 
@@ -182,6 +220,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         val current = sessionState.value ?: return
         stopAudio()
         store.clearToken(current.server.id)
+        appScope.launch { TvHome.clear(this@LisekApp) }
         expiredServerId.value = current.server.id
         sessionState.value = null
     }

@@ -320,4 +320,17 @@
     <string name="ebooks_prev_page">Previous page</string>
     <string name="ebooks_next_page">Next page</string>
     <string name="ebooks_last_page">Last page</string>
+<string name="search_voice">Search by voice</string>
+    <string name="search_voice_prompt">Say a title, an actor or a series</string>
+    <string name="tv_channel_name">LisekMovie: Top 10</string>
+<string name="error_certificate_untrusted">The server\'s certificate is not trusted. Edit the server to check its fingerprint and accept it.</string>
+    <string name="error_certificate_changed">The server\'s certificate has changed since you accepted it. Edit the server to check the new one.</string>
+    <string name="cert_untrusted_title">This server\'s certificate is not trusted</string>
+    <string name="cert_untrusted_body">The system does not know who issued it. Home servers often use a self-signed certificate. Trust it only if the fingerprint below matches your server\'s certificate: otherwise someone may be listening in on the connection.</string>
+    <string name="cert_changed_title">The server\'s certificate has changed</string>
+    <string name="cert_changed_body">This is not the certificate you accepted before. That happens when the certificate is renewed, but it can also mean someone is listening in on the connection. Trust the new one only if you know it was changed.</string>
+    <string name="cert_fingerprint">SHA-256 fingerprint</string>
+    <string name="cert_previous">Accepted before</string>
+    <string name="cert_trust">Trust this certificate</string>
+    <string name="server_certificate">Certificate to check</string>
 </resources>

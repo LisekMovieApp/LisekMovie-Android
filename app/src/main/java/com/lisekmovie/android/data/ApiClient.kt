@@ -23,9 +23,22 @@ import java.io.IOException
  * Error of one API call. [status] is the HTTP status, or 0 when the server
  * could not be reached. [code] is the server's `error_code` when it sent one.
  */
-class ApiException(val status: Int, val code: String?, message: String? = null) :
-    IOException(message ?: "HTTP $status ${code.orEmpty()}") {
+class ApiException(
+    val status: Int,
+    val code: String?,
+    message: String? = null,
+    /** Set when the connection failed on the server's certificate (data/Tls.kt). */
+    val certificate: CertificateIssue? = null,
+) : IOException(message ?: "HTTP $status ${code.orEmpty()}") {
     val isUnauthorized: Boolean get() = status == 401
+
+    companion object {
+        /** The server could not be reached: [error] from the connection. */
+        fun unreachable(error: IOException): ApiException {
+            val issue = Fingerprints.issueIn(error)
+            return ApiException(0, if (issue != null) "certificate" else "connect", error.message, issue)
+        }
+    }
 }
 
 /** Who this client is, sent at login and in every Authorization header. */
@@ -131,7 +144,7 @@ class ApiClient(
         val response = try {
             http.newCall(request).execute()
         } catch (e: IOException) {
-            throw ApiException(0, "connect", e.message)
+            throw ApiException.unreachable(e)
         }
         response.use { r ->
             if (!r.isSuccessful) {
@@ -403,7 +416,7 @@ class ApiClient(
             val response = try {
                 http.newCall(finalRequest).execute()
             } catch (e: IOException) {
-                throw ApiException(0, "connect", e.message)
+                throw ApiException.unreachable(e)
             }
             response.use { r ->
                 val text = r.body?.string().orEmpty()

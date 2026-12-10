@@ -34,6 +34,12 @@ import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.Addresses
 import com.lisekmovie.android.data.ApiException
+import com.lisekmovie.android.data.CertificateIssue
+import com.lisekmovie.android.data.Fingerprints
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.font.FontFamily
+import okhttp3.HttpUrl
 import com.lisekmovie.android.data.ServerEntry
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
@@ -55,6 +61,8 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
     var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    // The server's certificate needs the user's decision (self-signed, or changed since accepted).
+    var certificate by remember { mutableStateOf<Pair<HttpUrl, CertificateIssue>?>(null) }
     val scope = rememberCoroutineScope()
     val dimens = LocalDimens.current
     val focus = remember { FocusRequester() }
@@ -75,6 +83,7 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
             else -> {
                 busy = true
                 error = null
+                certificate = null
                 scope.launch {
                     try {
                         val health = app.api.health(url)
@@ -94,12 +103,16 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
                             name = name.trim().ifEmpty { url.host },
                             url = key,
                             version = health.version,
+                            // Kept only for a certificate the user accepted for this address.
+                            certSha256 = app.pinFor(url),
                         )
                         if (existing != null && existing.url != key) app.store.clearToken(existing.id)
                         app.saveServer(entry)
                         onSaved(entry)
                     } catch (e: ApiException) {
-                        error = if (e.status == 0) msgConnect else msgNotLisek
+                        val issue = e.certificate
+                        if (issue != null) certificate = url to issue
+                        else error = if (e.status == 0) msgConnect else msgNotLisek
                     } finally {
                         busy = false
                     }
@@ -165,9 +178,60 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
                 Text(stringResource(R.string.cleartext_warning), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted)
             }
             if (error != null) Text(error!!, color = Tokens.Error, style = MaterialTheme.typography.bodyMedium)
+            certificate?.let { (url, issue) ->
+                CertificatePrompt(
+                    issue = issue,
+                    onTrust = {
+                        app.acceptCertificate(url, issue.found)
+                        certificate = null
+                        save()
+                    },
+                    onCancel = { certificate = null },
+                )
+            }
             if (!dimens.isTv) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { buttons() }
             }
+        }
+    }
+}
+
+/**
+ * Asks before trusting a certificate the system does not (desktop: the certificate dialog).
+ * The fingerprint is shown so it can be compared with the server's own.
+ */
+@Composable
+private fun CertificatePrompt(issue: CertificateIssue, onTrust: () -> Unit, onCancel: () -> Unit) {
+    val changed = issue as? CertificateIssue.Changed
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(issue) { runCatching { focus.requestFocus() } }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .border(1.dp, Tokens.Error, RoundedCornerShape(12.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            stringResource(if (changed != null) R.string.cert_changed_title else R.string.cert_untrusted_title),
+            style = MaterialTheme.typography.titleMedium,
+            color = Tokens.Error,
+        )
+        Text(
+            stringResource(if (changed != null) R.string.cert_changed_body else R.string.cert_untrusted_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Tokens.TextPrimary,
+        )
+        if (changed != null) {
+            Text(stringResource(R.string.cert_previous), style = MaterialTheme.typography.labelMedium, color = Tokens.TextMuted)
+            Text(Fingerprints.display(changed.expected), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted, fontFamily = FontFamily.Monospace)
+        }
+        Text(stringResource(R.string.cert_fingerprint), style = MaterialTheme.typography.labelMedium, color = Tokens.TextMuted)
+        Text(Fingerprints.display(issue.found), style = MaterialTheme.typography.bodySmall, color = Tokens.TextPrimary, fontFamily = FontFamily.Monospace)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Cancel first: the safe choice has the focus.
+            LisekButton(stringResource(R.string.cancel), onClick = onCancel, modifier = Modifier.focusRequester(focus))
+            LisekButton(stringResource(R.string.cert_trust), onClick = onTrust, primary = false)
         }
     }
 }

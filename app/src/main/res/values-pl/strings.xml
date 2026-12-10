@@ -317,4 +317,17 @@
     <string name="ebooks_prev_page">Poprzednia strona</string>
     <string name="ebooks_next_page">Następna strona</string>
     <string name="ebooks_last_page">Ostatnia strona</string>
+<string name="search_voice">Szukaj głosem</string>
+    <string name="search_voice_prompt">Powiedz tytuł, aktora lub serial</string>
+    <string name="tv_channel_name">LisekMovie: Top 10</string>
+<string name="error_certificate_untrusted">Certyfikat serwera nie jest zaufany. Edytuj serwer, aby sprawdzić jego odcisk i go zaakceptować.</string>
+    <string name="error_certificate_changed">Certyfikat serwera zmienił się od czasu akceptacji. Edytuj serwer, aby sprawdzić nowy.</string>
+    <string name="cert_untrusted_title">Certyfikat tego serwera nie jest zaufany</string>
+    <string name="cert_untrusted_body">System nie wie, kto go wystawił. Serwery domowe często używają certyfikatu z podpisem własnym. Zaufaj mu tylko wtedy, gdy odcisk poniżej zgadza się z certyfikatem Twojego serwera: w przeciwnym razie ktoś może podsłuchiwać połączenie.</string>
+    <string name="cert_changed_title">Certyfikat serwera się zmienił</string>
+    <string name="cert_changed_body">To nie jest certyfikat zaakceptowany wcześniej. Tak bywa po odnowieniu certyfikatu, ale może to też oznaczać, że ktoś podsłuchuje połączenie. Zaufaj nowemu tylko wtedy, gdy wiesz, że został zmieniony.</string>
+    <string name="cert_fingerprint">Odcisk SHA-256</string>
+    <string name="cert_previous">Zaakceptowany wcześniej</string>
+    <string name="cert_trust">Ufaj temu certyfikatowi</string>
+    <string name="server_certificate">Certyfikat do sprawdzenia</string>
 </resources>

@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.ServerEntry
 import com.lisekmovie.android.ui.components.IconAction
 import com.lisekmovie.android.ui.components.LisekButton
@@ -50,6 +51,9 @@ private sealed interface Reach {
     data object Checking : Reach
     data class Online(val version: String) : Reach
     data object Offline : Reach
+
+    /** Reached, but its certificate needs the user's decision: edit the server. */
+    data object Certificate : Reach
 }
 
 /**
@@ -73,11 +77,11 @@ fun ServersScreen(
         for (server in servers) {
             val base = server.baseUrl ?: continue
             reach[server.id] = Reach.Checking
-            reach[server.id] = runCatching { app.api.health(base) }
-                .getOrNull()
+            val result = runCatching { app.api.health(base) }
+            reach[server.id] = result.getOrNull()
                 ?.takeIf { it.service == "lisek-server" }
                 ?.let { Reach.Online(it.version) }
-                ?: Reach.Offline
+                ?: if ((result.exceptionOrNull() as? ApiException)?.certificate != null) Reach.Certificate else Reach.Offline
         }
     }
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
@@ -174,11 +178,12 @@ private fun ServerRow(
                     Reach.Checking -> stringResource(R.string.server_checking)
                     is Reach.Online -> stringResource(R.string.server_online, reach.version)
                     Reach.Offline -> stringResource(R.string.server_offline)
+                    Reach.Certificate -> stringResource(R.string.server_certificate)
                 }
                 Text(
                     status,
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (reach == Reach.Offline) Tokens.Error else if (reach is Reach.Online) Tokens.Success else Tokens.TextSubtle,
+                    color = if (reach == Reach.Offline || reach == Reach.Certificate) Tokens.Error else if (reach is Reach.Online) Tokens.Success else Tokens.TextSubtle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

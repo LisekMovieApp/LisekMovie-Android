@@ -16,6 +16,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
+import android.app.SearchManager
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import com.lisekmovie.android.ui.books.AudiobookLibraryScreen
@@ -93,9 +94,23 @@ class MainActivity : ComponentActivity() {
     /** Set by the music notification: the main graph opens the full player. */
     private var openNowPlaying by mutableIntStateOf(0)
 
+    /** A search sent by the system (the TV's voice search), opened by the main graph. */
+    private var pendingSearch by mutableStateOf<String?>(null)
+
+    /** A link from the TV's home screen (Watch Next, the app's channel): lisekmovie://play/{id}. */
+    private var pendingLink by mutableStateOf<android.net.Uri?>(null)
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.action == ACTION_NOW_PLAYING) openNowPlaying++
+        handle(intent)
+    }
+
+    private fun handle(intent: Intent?) {
+        when (intent?.action) {
+            ACTION_NOW_PLAYING -> openNowPlaying++
+            Intent.ACTION_SEARCH -> pendingSearch = intent.getStringExtra(SearchManager.QUERY)?.trim()?.takeIf { it.isNotEmpty() }?.take(100)
+            Intent.ACTION_VIEW -> pendingLink = intent.data?.takeIf { it.scheme == LINK_SCHEME }
+        }
     }
 
     @Composable
@@ -121,7 +136,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         followLanguage()
         enableEdgeToEdge()
-        if (intent?.action == ACTION_NOW_PLAYING) openNowPlaying++
+        handle(intent)
         val isTv = Capabilities.isTv(this)
         setContent {
             LisekTheme(isTv = isTv) {
@@ -255,6 +270,20 @@ class MainActivity : ComponentActivity() {
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }
+        LaunchedEffect(pendingSearch) {
+            val query = pendingSearch ?: return@LaunchedEffect
+            pendingSearch = null
+            nav.navigate("search?q=" + android.net.Uri.encode(query)) { launchSingleTop = true }
+        }
+        LaunchedEffect(pendingLink) {
+            val link = pendingLink ?: return@LaunchedEffect
+            pendingLink = null
+            val id = link.lastPathSegment?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{1,64}")) } ?: return@LaunchedEffect
+            when (link.host) {
+                "play" -> actions.play(id, false)
+                "details" -> actions.details(id)
+            }
+        }
         LaunchedEffect(openNowPlaying) {
             if (openNowPlaying > 0 && (app.audio.state.value.active || app.book.state.value.active)) actions.nowPlaying()
         }
@@ -266,7 +295,9 @@ class MainActivity : ComponentActivity() {
             composable("details/{id}") { entry ->
                 DetailsScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick)
             }
-            composable("search") { SearchScreen(app, actions) }
+            composable("search?q={q}", listOf(navArgument("q") { type = NavType.StringType; nullable = true })) { entry ->
+                SearchScreen(app, actions, entry.arguments?.getString("q").orEmpty())
+            }
             composable("my-list") { MyListScreen(app, actions, resumeTick) }
             composable("live-tv") { LiveTvScreen(app, actions, resumeTick) }
             composable("person/{id}") { entry -> PersonScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
@@ -292,5 +323,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         /** Opens the full music player (from the playback notification). */
         const val ACTION_NOW_PLAYING = "com.lisekmovie.android.NOW_PLAYING"
+
+        /** Scheme of the links on the TV's home screen. */
+        const val LINK_SCHEME = "lisekmovie"
     }
 }

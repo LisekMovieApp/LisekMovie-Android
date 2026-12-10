@@ -1,6 +1,15 @@
 package com.lisekmovie.android.ui.browse
 
+import android.content.Context
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.lisekmovie.android.ui.components.IconAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -57,10 +66,17 @@ private sealed interface SearchState {
  * after a short pause, from 2 characters on.
  */
 @Composable
-fun SearchScreen(app: LisekApp, nav: Nav) {
+fun SearchScreen(app: LisekApp, nav: Nav, initialQuery: String = "") {
     val dimens = LocalDimens.current
     val libraries = rememberLibraries(app)
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    // A new search from the system (voice search on the TV) replaces the field.
+    LaunchedEffect(initialQuery) { if (initialQuery.isNotBlank()) query = initialQuery }
+    val context = LocalContext.current
+    val voice = remember { voiceIntent(context) }
+    val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { query = it }
+    }
     var state by remember { mutableStateOf<SearchState>(SearchState.Idle) }
     val fieldFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -85,19 +101,26 @@ fun SearchScreen(app: LisekApp, nav: Nav) {
     LazyColumn(Modifier.fillMaxSize().background(Tokens.Base), verticalArrangement = Arrangement.spacedBy(dimens.rowGap / 2)) {
         item { TopBar(libraries, NavKey.NONE, nav) }
         item {
-            LisekTextField(
-                value = query,
-                onValueChange = { query = it },
-                label = stringResource(R.string.search),
-                placeholder = stringResource(R.string.search_placeholder),
-                imeAction = ImeAction.Done,
-                onDone = { focusManager.clearFocus() },
-                modifier = Modifier
-                    .padding(horizontal = dimens.pageX)
-                    .widthIn(max = 720.dp)
-                    .fillMaxWidth()
-                    .focusRequester(fieldFocus),
-            )
+            Row(
+                Modifier.padding(horizontal = dimens.pageX).widthIn(max = 800.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LisekTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = stringResource(R.string.search),
+                    placeholder = stringResource(R.string.search_placeholder),
+                    imeAction = ImeAction.Done,
+                    onDone = { focusManager.clearFocus() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(fieldFocus),
+                )
+                if (voice != null) {
+                    IconAction(R.drawable.ic_mic, stringResource(R.string.search_voice), { runCatching { listen.launch(voice) } })
+                }
+            }
         }
         when (val s = state) {
             SearchState.Idle -> item { Note(stringResource(R.string.search_hint)) }
@@ -163,6 +186,15 @@ fun SearchScreen(app: LisekApp, nav: Nav) {
         }
         item { Spacer(Modifier.height(32.dp)) }
     }
+}
+
+/** The system's speech recognizer, or null when this device has none. */
+private fun voiceIntent(context: Context): Intent? {
+    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_PROMPT, context.getString(R.string.search_voice_prompt))
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+    return intent.takeIf { it.resolveActivity(context.packageManager) != null }
 }
 
 @Composable
