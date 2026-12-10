@@ -135,6 +135,10 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
     val seriesPlayId = data.seasons.firstOrNull { it.unwatchedCount > 0 }?.playId?.takeIf { it.isNotEmpty() }
         ?: data.seasons.firstOrNull()?.playId?.takeIf { it.isNotEmpty() }
 
+    // Stream picker (films): null follows the playback settings.
+    var audioPick by rememberSaveable(item.id) { mutableStateOf<Int?>(null) }
+    var subtitlePick by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+
     // Bumped when "mark season watched" changes the episodes, to reload them.
     var seasonTick by remember { mutableIntStateOf(0) }
     var selectedSeason by rememberSaveable(item.id) {
@@ -204,17 +208,21 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
                             !item.isSeries -> {
                                 LisekButton(
                                     stringResource(if (resumable) R.string.resume else R.string.play),
-                                    { nav.play(item.id, false) },
+                                    { nav.playWith(item.id, false, audioPick, subtitlePick) },
                                     icon = R.drawable.ic_play,
                                     modifier = Modifier.focusRequester(playFocus),
                                 )
-                                if (resumable) LisekButton(stringResource(R.string.start_over), { nav.play(item.id, true) }, primary = false, icon = R.drawable.ic_replay)
+                                if (resumable) LisekButton(stringResource(R.string.start_over), { nav.playWith(item.id, true, audioPick, subtitlePick) }, primary = false, icon = R.drawable.ic_replay)
                             }
                         }
                     }
                     if (resumable) {
                         Spacer(Modifier.height(10.dp))
                         ProgressLine(data.state!!.progress, Modifier.widthIn(max = 280.dp))
+                    }
+                    if (!item.isSeries && details != null) {
+                        Spacer(Modifier.height(12.dp))
+                        StreamPicker(details, audioPick, subtitlePick, { audioPick = it }, { subtitlePick = it })
                     }
                     Spacer(Modifier.height(10.dp))
                     StateToggles(

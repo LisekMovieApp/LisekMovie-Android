@@ -93,6 +93,8 @@ data class Nav(
     /** The full music (or audiobook) player. */
     val nowPlaying: () -> Unit = {},
     val audiobook: (String) -> Unit = {},
+    /** Plays with the audio stream and subtitles picked on the details page (null: settings). */
+    val playWith: (itemId: String, startOver: Boolean, audio: Int?, subtitle: String?) -> Unit = { id, startOver, _, _ -> play(id, startOver) },
 )
 
 /** Home: hero, continue watching, Top 10 and the server's rows (`GET /api/home`). */

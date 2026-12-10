@@ -220,6 +220,9 @@ class MainActivity : ComponentActivity() {
                 details = { id -> nav.navigate("details/$id") },
                 play = { id, startOver -> startActivity(PlayerActivity.intent(this, id, startOver)) },
                 playAt = { id, seconds -> startActivity(PlayerActivity.intent(this, id, startOver = false, startAt = seconds)) },
+            playWith = { id, startOver, audio, subtitle ->
+                startActivity(PlayerActivity.intent(this, id, startOver, audio = audio, subtitle = subtitle))
+            },
                 switchServer = { app.switchServer() },
                 logout = { app.appScope.launch { app.logout() } },
                 search = { nav.navigate("search") { launchSingleTop = true } },

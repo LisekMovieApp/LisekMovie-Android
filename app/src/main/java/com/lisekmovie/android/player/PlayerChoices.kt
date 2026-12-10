@@ -3,6 +3,7 @@ package com.lisekmovie.android.player
 import android.content.Context
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.AudioTrack
+import com.lisekmovie.android.data.SubtitleTrack
 import java.util.Locale
 
 /** Stream quality of the web player (`lib/player/quality.ts`): a height and a bitrate cap. */
@@ -40,11 +41,26 @@ enum class Quality(val id: String, val maxHeight: Int?, val maxBitrateKbps: Int?
 }
 
 /** "Polski · AC3 · 6 kan." for the audio list. */
+/** "Polski", from an ISO code; null for none or "und". */
+fun languageName(code: String?): String? = code?.takeIf { it.isNotBlank() && it != "und" }?.let {
+    Locale.forLanguageTag(it).getDisplayLanguage(Locale.getDefault()).takeIf { name -> name.isNotBlank() && name != it }
+        ?.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) } ?: it
+}
+
+/** "Polski · SRT · Wymuszone", like the web `subtitleOptionLabel`. */
+fun SubtitleTrack.label(context: Context): String {
+    val language = languageName(language)
+    return listOfNotNull(
+        title?.takeIf { it.isNotBlank() } ?: language ?: id,
+        language?.takeIf { title?.isNotBlank() == true && !title.contains(it, ignoreCase = true) },
+        codec?.uppercase(Locale.ROOT),
+        if (forced) context.getString(R.string.forced_track) else null,
+        if (isDefault) context.getString(R.string.default_track) else null,
+    ).joinToString(" · ")
+}
+
 fun AudioTrack.label(context: Context): String {
-    val language = language?.takeIf { it.isNotBlank() && it != "und" }?.let { code ->
-        Locale.forLanguageTag(code).getDisplayLanguage(Locale.getDefault()).takeIf { it.isNotBlank() && it != code }
-            ?.replaceFirstChar { it.titlecase(Locale.getDefault()) } ?: code
-    }
+    val language = languageName(language)
     val parts = listOfNotNull(
         title?.takeIf { it.isNotBlank() } ?: language ?: "#$index",
         language?.takeIf { title?.isNotBlank() == true && !title.contains(it, ignoreCase = true) },

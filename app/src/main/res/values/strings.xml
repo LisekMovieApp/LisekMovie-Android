@@ -281,4 +281,15 @@
     <string name="settings_subtitle_background">Subtitle background</string>
     <string name="settings_quality">Video quality</string>
     <string name="settings_autoplay_next">Play the next episode automatically</string>
+<string name="forced_track">Forced</string>
+    <string name="pick_video">Video</string>
+    <string name="pick_subtitles">Subtitles</string>
+    <string name="pick_subtitles_auto">As in settings</string>
+    <string name="pick_subtitles_off">Off</string>
+    <string name="pick_audio_auto">As in settings</string>
+    <string name="row_collections">Collections</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="shuffle_empty">There is nothing to play in this library yet.</string>
+    <string name="shuffle_failed">Could not pick a title. Try again.</string>
+    <string name="shuffle_unwatched">Unwatched first</string>
 </resources>

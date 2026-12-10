@@ -278,4 +278,15 @@
     <string name="settings_subtitle_background">Tło napisów</string>
     <string name="settings_quality">Jakość wideo</string>
     <string name="settings_autoplay_next">Automatycznie odtwarzaj następny odcinek</string>
+<string name="forced_track">Wymuszone</string>
+    <string name="pick_video">Wideo</string>
+    <string name="pick_subtitles">Napisy</string>
+    <string name="pick_subtitles_auto">Jak w ustawieniach</string>
+    <string name="pick_subtitles_off">Wyłączone</string>
+    <string name="pick_audio_auto">Jak w ustawieniach</string>
+    <string name="row_collections">Kolekcje</string>
+    <string name="shuffle">Losuj</string>
+    <string name="shuffle_empty">W tej bibliotece nie ma jeszcze nic do odtworzenia.</string>
+    <string name="shuffle_failed">Nie udało się wylosować tytułu. Spróbuj ponownie.</string>
+    <string name="shuffle_unwatched">Najpierw nieobejrzane</string>
 </resources>

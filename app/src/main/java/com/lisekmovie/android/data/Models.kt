@@ -160,7 +160,63 @@ data class ItemDetails(
     val studios: List<String> = emptyList(),
     val chapters: List<Chapter> = emptyList(),
     @SerialName("chapters_generated") val chaptersGenerated: Boolean = false,
+    /** The file's picture, audio and subtitles (films); null until the file was probed. */
+    val video: VideoSummary? = null,
+    @SerialName("audio_tracks") val audioTracks: List<AudioTrack> = emptyList(),
+    @SerialName("subtitle_tracks") val subtitleTracks: List<SubtitleTrack> = emptyList(),
+    @SerialName("default_audio_index") val defaultAudioIndex: Int? = null,
 )
+
+/** "1080p · H.264 · HDR" line of the details page. */
+@Serializable
+data class VideoSummary(
+    val label: String = "",
+    val resolution: String? = null,
+    val codec: String? = null,
+    val hdr: String? = null,
+)
+
+/** Library page rows (`/api/libraries/{id}/recent|collections|recommended|popular`). */
+enum class LibraryRow(val path: String) { Recent("recent"), Collections("collections"), Recommended("recommended"), Popular("popular") }
+
+@Serializable
+data class LibraryRowResponse(val items: List<MediaItem> = emptyList())
+
+/** What the library's "Shuffle" plays: a film, or an episode of a random series. */
+@Serializable
+data class RandomPick(
+    @SerialName("item_id") val itemId: String,
+    @SerialName("item_type") val itemType: String = "",
+    val title: String = "",
+)
+
+/**
+ * Seek-bar previews (`GET /api/media/{id}/trickplay`): thumbnail n shows the moment
+ * n × [intervalSeconds]; it is on sheet n / (columns × rows), in reading order.
+ */
+@Serializable
+data class TrickplayManifest(
+    @SerialName("interval_seconds") val intervalSeconds: Int = 0,
+    val width: Int = 0,
+    val height: Int = 0,
+    val columns: Int = 0,
+    val rows: Int = 0,
+    val count: Int = 0,
+    val sheets: List<String> = emptyList(),
+) {
+    /** Where the thumbnail for [seconds] is: sheet index and its tile rectangle (left, top). */
+    fun tileAt(seconds: Double): Tile? {
+        if (seconds.isNaN() || seconds < 0 || count <= 0 || intervalSeconds <= 0 || columns <= 0 || rows <= 0) return null
+        val index = minOf(count - 1, (seconds / intervalSeconds).toInt())
+        val perSheet = columns * rows
+        val sheet = index / perSheet
+        if (sheet >= sheets.size) return null
+        val cell = index % perSheet
+        return Tile(sheet, (cell % columns) * width, (cell / columns) * height, width, height)
+    }
+
+    data class Tile(val sheet: Int, val x: Int, val y: Int, val width: Int, val height: Int)
+}
 
 /** A chapter, or an evenly spaced scene when the file has none (web "Sceny"). */
 @Serializable
@@ -251,6 +307,8 @@ data class StartRequest(
     @SerialName("audio_stream_index") val audioStreamIndex: Int? = null,
     @SerialName("max_height") val maxHeight: Int? = null,
     @SerialName("max_bitrate_kbps") val maxBitrateKbps: Int? = null,
+    /** Subtitle track id picked before play (`s<index>` or `x<n>`). */
+    val subtitle: String? = null,
 )
 
 /** One audio stream of the file; [index] goes back as udio_stream_index. */

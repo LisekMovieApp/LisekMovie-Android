@@ -36,6 +36,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import android.graphics.Color
 import androidx.media3.ui.CaptionStyleCompat
+import androidx.media3.ui.DefaultTimeBar
+import androidx.media3.ui.TimeBar
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.lisekmovie.android.LisekApp
@@ -97,6 +99,10 @@ class PlayerActivity : ComponentActivity() {
     /** A new video: apply the subtitle settings (a restart for audio or quality keeps the viewer's pick). */
     private var resetTracks = true
 
+    /** Subtitles picked on the details page: a track id, "" for none; null follows the settings. */
+    private var subtitlePick: String? = null
+    private lateinit var trickplay: TrickplayPreview
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A video takes over from the music player (desktop does the same).
@@ -116,15 +122,18 @@ class PlayerActivity : ComponentActivity() {
         }
         quality = Quality.saved(this)
         nextUp = NextUpCard(this)
-        setContentView(
-            FrameLayout(this).apply {
-                addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-                addView(nextUp.view, nextUp.layoutParams())
-            },
-        )
+        val root = FrameLayout(this).apply {
+            addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            addView(nextUp.view, nextUp.layoutParams())
+        }
+        setContentView(root)
+        trickplay = TrickplayPreview(app, root, lifecycleScope)
         addControllerButtons()
+        addScrubPreview()
 
         val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return finish()
+        if (intent.hasExtra(EXTRA_AUDIO)) audioIndex = intent.getIntExtra(EXTRA_AUDIO, 0)
+        subtitlePick = intent.getStringExtra(EXTRA_SUBTITLE)
         val startAt = if (intent.hasExtra(EXTRA_START_AT)) intent.getDoubleExtra(EXTRA_START_AT, 0.0) else null
         start(itemId, startOver = intent.getBooleanExtra(EXTRA_START_OVER, false), startAt = startAt)
     }
@@ -140,6 +149,7 @@ class PlayerActivity : ComponentActivity() {
                         audioStreamIndex = audioIndex,
                         maxHeight = quality.maxHeight,
                         maxBitrateKbps = quality.maxBitrateKbps,
+                        subtitle = subtitlePick?.takeIf { it.isNotEmpty() },
                     ),
                 )
             } catch (e: Exception) {
@@ -159,8 +169,25 @@ class PlayerActivity : ComponentActivity() {
             session = response
             audioButton.visibility = if (response.audioTracks.size > 1) View.VISIBLE else View.GONE
             qualityButton.visibility = if (Quality.offered(response.sourceHeight).size > 1) View.VISIBLE else View.GONE
+            trickplay.load(response.itemId)
             play(response)
         }
+    }
+
+    /** Thumbnails over the time bar while dragging it (touch) or seeking with the remote. */
+    private fun addScrubPreview() {
+        val bar = playerView.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress) ?: return
+        bar.addListener(object : TimeBar.OnScrubListener {
+            override fun onScrubStart(timeBar: TimeBar, position: Long) = preview(position, bar)
+            override fun onScrubMove(timeBar: TimeBar, position: Long) = preview(position, bar)
+            override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) = trickplay.hide()
+        })
+    }
+
+    private fun preview(positionMs: Long, bar: View, flash: Boolean = false) {
+        val duration = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
+        val fraction = positionMs.toFloat() / duration
+        if (flash) trickplay.flash(positionMs / 1000.0, fraction, bar) else trickplay.show(positionMs / 1000.0, fraction, bar)
     }
 
     private fun play(response: StartResponse) {
@@ -202,7 +229,7 @@ class PlayerActivity : ComponentActivity() {
                 created.addListener(listener)
             }
         if (resetTracks) {
-            applyPlaybackPrefs(exo)
+            applyPlaybackPrefs(exo, response)
             resetTracks = false
         }
         exo.setMediaItem(item, (response.positionSeconds * 1000).toLong().coerceAtLeast(0))
@@ -241,19 +268,30 @@ class PlayerActivity : ComponentActivity() {
     }
 
     /** Subtitle choice and look from the settings; set for each new video, kept across restarts. */
-    private fun applyPlaybackPrefs(exo: ExoPlayer) {
+    private fun applyPlaybackPrefs(exo: ExoPlayer, response: StartResponse) {
         val prefs = app.playback.value.value
-        val languages = PlaybackPrefs.languageList(prefs.subtitleLanguages).toTypedArray()
-        val ignored = when (prefs.subtitleMode) {
-            SubtitleMode.Auto, SubtitleMode.Always -> 0
-            SubtitleMode.ForcedOnly -> C.SELECTION_FLAG_DEFAULT
-            SubtitleMode.Off -> C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED
+        val pick = subtitlePick
+        // A pick on the details page wins over the settings: its track is the server's
+        // selected one (flagged default), so only the default track is taken.
+        val picked = pick?.takeIf { it.isNotEmpty() }?.let { id -> response.subtitleTracks.firstOrNull { it.id == id } }
+        val languages = when {
+            picked != null -> listOfNotNull(picked.language).toTypedArray()
+            prefs.subtitleMode == SubtitleMode.Always -> PlaybackPrefs.languageList(prefs.subtitleLanguages).toTypedArray()
+            else -> emptyArray()
+        }
+        val ignored = when {
+            pick != null -> 0
+            else -> when (prefs.subtitleMode) {
+                SubtitleMode.Auto, SubtitleMode.Always -> 0
+                SubtitleMode.ForcedOnly -> C.SELECTION_FLAG_DEFAULT
+                SubtitleMode.Off -> C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED
+            }
         }
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, pick == "")
             // Auto follows the file's default track; Always takes any track in a preferred language.
-            .setPreferredTextLanguages(*(if (prefs.subtitleMode == SubtitleMode.Always) languages else emptyArray()))
+            .setPreferredTextLanguages(*languages)
             .setPreferredAudioLanguages(*PlaybackPrefs.languageList(prefs.audioLanguages).toTypedArray())
             .setIgnoredTextSelectionFlags(ignored)
             .build()
@@ -326,6 +364,7 @@ class PlayerActivity : ComponentActivity() {
             countdown?.cancel()
             nextUp.hide()
             audioIndex = null
+            subtitlePick = null
             resetTracks = true
             start(nextId, startOver = false)
         }
@@ -455,6 +494,10 @@ class PlayerActivity : ComponentActivity() {
         if (event.action == KeyEvent.ACTION_DOWN) {
             if (back) p.seekBack() else p.seekForward()
             playerView.showController()
+            // After the next layout: the bar has no place on screen while the controls were hidden.
+            playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.let { bar ->
+                bar.post { preview(p.currentPosition, bar, flash = true) }
+            }
         }
         return true
     }
@@ -492,6 +535,7 @@ class PlayerActivity : ComponentActivity() {
         player?.removeListener(listener)
         player?.release()
         player = null
+        if (::trickplay.isInitialized) trickplay.clear()
     }
 
     companion object {
@@ -501,11 +545,25 @@ class PlayerActivity : ComponentActivity() {
         private const val NEXT_UP_SECONDS = 10
 
         private const val EXTRA_START_AT = "start_at"
+        private const val EXTRA_AUDIO = "audio"
+        private const val EXTRA_SUBTITLE = "subtitle"
 
-        fun intent(context: Context, itemId: String, startOver: Boolean, startAt: Double? = null): Intent =
+        /** [audio] and [subtitle] come from the details page's picker ("" = subtitles off). */
+        fun intent(
+            context: Context,
+            itemId: String,
+            startOver: Boolean,
+            startAt: Double? = null,
+            audio: Int? = null,
+            subtitle: String? = null,
+        ): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_ITEM_ID, itemId)
                 .putExtra(EXTRA_START_OVER, startOver)
-                .apply { if (startAt != null) putExtra(EXTRA_START_AT, startAt) }
+                .apply {
+                    if (startAt != null) putExtra(EXTRA_START_AT, startAt)
+                    if (audio != null) putExtra(EXTRA_AUDIO, audio)
+                    if (subtitle != null) putExtra(EXTRA_SUBTITLE, subtitle)
+                }
     }
 }

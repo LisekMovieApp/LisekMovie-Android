@@ -84,6 +84,24 @@ class ApiClient(
     /** `GET /api/auth/me`: the signed-in account, for its interface language. */
     suspend fun me(): User = get("api/auth/me")
 
+    /** One row of a library page. */
+    suspend fun libraryRow(libraryId: String, row: LibraryRow): List<MediaItem> =
+        get<LibraryRowResponse>("api/libraries/${seg(libraryId)}/${row.path}").items
+
+    /** The library's "Shuffle"; null when it has nothing to play. */
+    suspend fun randomPick(libraryId: String, preferUnwatched: Boolean): RandomPick? = try {
+        get("api/libraries/${seg(libraryId)}/random?prefer_unwatched=$preferUnwatched")
+    } catch (e: ApiException) {
+        if (e.status == 404 && e.code != "library_not_found") null else throw e
+    }
+
+    /** Seek-bar previews; null until the server has made them. */
+    suspend fun trickplay(itemId: String): TrickplayManifest? = try {
+        get("api/media/${seg(itemId)}/trickplay")
+    } catch (e: ApiException) {
+        if (e.status == 404) null else throw e
+    }
+
     /** `PUT /api/users/me/language`: the account's interface language (`pl` or `en`). */
     suspend fun setLanguage(language: String): User =
         send("PUT", "api/users/me/language", serializer(), encode(LanguageRequest(language)))

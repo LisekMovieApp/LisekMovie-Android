@@ -1,4 +1,14 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.lisekmovie.android.ui.library
+
+import android.content.Context
+import android.widget.Toast
+import androidx.core.content.edit
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
+import com.lisekmovie.android.data.LibraryRow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +84,9 @@ data class LibraryState(
     val hasMore: Boolean = true,
     val loading: Boolean = false,
     val error: Throwable? = null,
+    /** Rows above the grid (web library page); a row that failed or is empty is left out. */
+    val rows: Map<LibraryRow, List<MediaItem>> = emptyMap(),
+    val shuffling: Boolean = false,
 )
 
 /** One library's grid (`GET /api/libraries/{id}/items`), loaded page by page. */
@@ -89,6 +102,27 @@ class LibraryViewModel(private val app: LisekApp, private val libraryId: String)
         }
         loadLetters()
         loadMore()
+        LibraryRow.entries.forEach { row ->
+            viewModelScope.launch {
+                runCatching { app.api.libraryRow(libraryId, row) }.onSuccess { items ->
+                    if (items.isNotEmpty()) mutable.value = mutable.value.copy(rows = mutable.value.rows + (row to items))
+                }
+            }
+        }
+    }
+
+    /** Web "Losuj": a random film or episode; [onPick] gets its id, [onEmpty] when there is nothing. */
+    fun shuffle(preferUnwatched: Boolean, onPick: (String) -> Unit, onFail: (empty: Boolean) -> Unit) {
+        if (mutable.value.shuffling) return
+        mutable.value = mutable.value.copy(shuffling = true)
+        viewModelScope.launch {
+            val result = runCatching { app.api.randomPick(libraryId, preferUnwatched) }
+            mutable.value = mutable.value.copy(shuffling = false)
+            result.fold(
+                onSuccess = { pick -> if (pick == null) onFail(true) else onPick(pick.itemId) },
+                onFailure = { e -> if (e is CancellationException) throw e else onFail(false) },
+            )
+        }
     }
 
     private fun loadLetters() {
@@ -184,6 +218,10 @@ fun LibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
         vm.setQuery(q)
     }
 
+    val context = LocalContext.current
+    val shufflePrefs = remember { context.getSharedPreferences(SHUFFLE_PREFS, Context.MODE_PRIVATE) }
+    var preferUnwatched by remember { mutableStateOf(shufflePrefs.getBoolean(SHUFFLE_KEY, true)) }
+
     Column(Modifier.fillMaxSize().background(Tokens.Base)) {
         TopBar(state.libraries, libraryId, nav)
         val error = state.error
@@ -206,6 +244,38 @@ fun LibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
                         style = MaterialTheme.typography.headlineMedium,
                         color = Tokens.TextPrimary,
                         modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LisekButton(
+                            stringResource(R.string.shuffle),
+                            onClick = {
+                                vm.shuffle(
+                                    preferUnwatched,
+                                    onPick = { nav.play(it, false) },
+                                    onFail = { empty ->
+                                        Toast.makeText(context, if (empty) R.string.shuffle_empty else R.string.shuffle_failed, Toast.LENGTH_LONG).show()
+                                    },
+                                )
+                            },
+                            enabled = !state.shuffling,
+                            icon = R.drawable.ic_shuffle,
+                        )
+                        ChoiceChip(
+                            stringResource(R.string.shuffle_unwatched),
+                            preferUnwatched,
+                            {
+                                preferUnwatched = !preferUnwatched
+                                shufflePrefs.edit { putBoolean(SHUFFLE_KEY, preferUnwatched) }
+                            },
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                    }
+                    LibraryRows(app, state.rows, nav)
+                    Text(
+                        stringResource(R.string.alpha_all),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Tokens.TextPrimary,
+                        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SortChip(R.string.sort_title_asc, LibrarySort.TitleAsc, state.sort, vm::setSort)
@@ -251,6 +321,41 @@ fun LibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Text(stringResource(if (state.letter != null || state.query.length >= 2) R.string.list_empty else R.string.empty_library), color = Tokens.TextMuted, modifier = Modifier.padding(24.dp))
                 }
+            }
+        }
+    }
+}
+
+private const val SHUFFLE_PREFS = "lisek_player"
+private const val SHUFFLE_KEY = "shuffle_unwatched"
+
+/** Recently added, collections, recommended and popular, in the web page's order. */
+@Composable
+private fun LibraryRows(app: LisekApp, rows: Map<LibraryRow, List<MediaItem>>, nav: Nav) {
+    val dimens = LocalDimens.current
+    LibraryRow.entries.forEach { row ->
+        val items = rows[row] ?: return@forEach
+        Text(
+            stringResource(
+                when (row) {
+                    LibraryRow.Recent -> R.string.row_recently_added
+                    LibraryRow.Collections -> R.string.row_collections
+                    LibraryRow.Recommended -> R.string.row_recommended
+                    LibraryRow.Popular -> R.string.row_popular
+                },
+            ),
+            style = MaterialTheme.typography.titleMedium,
+            color = Tokens.TextPrimary,
+            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(if (dimens.isTv) 16.dp else 8.dp)) {
+            lazyItems(items, key = { it.id }) { item ->
+                PosterCard(
+                    imageUrl = app.api.absolute(item.posterUrl),
+                    title = item.title,
+                    subtitle = item.year?.toString(),
+                    onClick = { if (item.isCollection) nav.collection(item.id) else nav.details(item.id) },
+                )
             }
         }
     }
