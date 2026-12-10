@@ -65,8 +65,10 @@ class NextUpCard(private val context: Context) {
         play.requestFocus()
     }
 
-    fun setSecondsLeft(left: Int) {
-        seconds.text = context.getString(R.string.next_in, left)
+    /** Seconds until the next episode starts; null: it waits for Play (autoplay off). */
+    fun setSecondsLeft(left: Int?) {
+        seconds.visibility = if (left == null) View.GONE else View.VISIBLE
+        if (left != null) seconds.text = context.getString(R.string.next_in, left)
     }
 
     fun hide() {

@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.ApiException
+import com.lisekmovie.android.data.LoginResponse
+import com.lisekmovie.android.ui.settings.PasswordForm
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
 import com.lisekmovie.android.ui.theme.LocalDimens
@@ -51,6 +53,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(if (expired) R.string.session_expired else null) }
+    var restricted by remember { mutableStateOf<LoginResponse?>(null) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     // On TV the field only takes focus here; the keyboard opens on OK (see LisekTextField).
@@ -71,7 +74,9 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
             try {
                 val response = app.api.login(base, username, password)
                 if (response.user.mustChangePassword) {
-                    error = R.string.error_password_change
+                    // A restricted session: it can only set the new password (as on desktop).
+                    password = ""
+                    restricted = response
                 } else {
                     password = ""
                     app.signedIn(server, response.token, response.user.username.ifEmpty { username.trim() }, response.user.uiLanguage)
@@ -82,6 +87,38 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
                 busy = false
             }
         }
+    }
+
+    restricted?.let { login ->
+        val base = server.baseUrl ?: return
+        Box(Modifier.fillMaxSize().background(Tokens.Base), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Image(painterResource(R.drawable.logo_text), contentDescription = "LisekMovie", modifier = Modifier.width(160.dp))
+                Text(stringResource(R.string.password_change), style = MaterialTheme.typography.titleLarge, color = Tokens.TextPrimary)
+                Text(stringResource(R.string.password_change_required), style = MaterialTheme.typography.bodyMedium, color = Tokens.TextBody)
+                PasswordForm(
+                    askCurrent = false,
+                    submit = { _, new -> app.api.changePassword(null, new, base, login.token) },
+                    onDone = { changed ->
+                        app.signedIn(server, changed.token, changed.user.username.ifEmpty { username.trim() }, changed.user.uiLanguage)
+                    },
+                    onCancel = { restricted = null },
+                    modifier = Modifier
+                        .border(1.dp, Tokens.Surface, Tokens.RadiusLg)
+                        .background(Tokens.Surface.copy(alpha = 0.6f), Tokens.RadiusLg)
+                        .padding(24.dp),
+                )
+            }
+        }
+        return
     }
 
     val tv = LocalDimens.current.isTv

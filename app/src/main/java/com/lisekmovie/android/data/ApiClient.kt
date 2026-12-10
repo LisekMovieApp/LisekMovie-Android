@@ -84,6 +84,26 @@ class ApiClient(
     /** `GET /api/auth/me`: the signed-in account, for its interface language. */
     suspend fun me(): User = get("api/auth/me")
 
+    /** `PUT /api/users/me/language`: the account's interface language (`pl` or `en`). */
+    suspend fun setLanguage(language: String): User =
+        send("PUT", "api/users/me/language", serializer(), encode(LanguageRequest(language)))
+
+    /**
+     * `POST /api/auth/password`. The server ends the old session and answers with a new one.
+     * [baseUrl] and [token] name a session that is not the current one: the restricted
+     * session of a login that must change its temporary password first.
+     */
+    suspend fun changePassword(current: String?, new: String, baseUrl: HttpUrl? = null, token: String? = null): LoginResponse {
+        val body = encode(PasswordRequest(current, new))
+        if (baseUrl == null || token == null) return send("POST", "api/auth/password", serializer(), body)
+        val request = Request.Builder()
+            .url(join(baseUrl, "api/auth/password"))
+            .post(body)
+            .header("Authorization", authorization(token))
+            .build()
+        return call(request, serializer(), authed = false)
+    }
+
     suspend fun home(): HomeFeed = get("api/home")
     suspend fun watchList(): List<WatchState> = get("api/me/list")
     suspend fun libraries(): List<Library> = get("api/libraries")
@@ -279,11 +299,11 @@ class ApiClient(
     }
 
     /** The `Authorization` header value of the current session, or null when signed out. */
-    fun authorization(): String? {
-        val token = session()?.token ?: return null
-        return "LisekMovie Client=\"${safe(info.client)}\", Device=\"${safe(info.device)}\", " +
+    fun authorization(): String? = session()?.token?.let(::authorization)
+
+    private fun authorization(token: String): String =
+        "LisekMovie Client=\"${safe(info.client)}\", Device=\"${safe(info.device)}\", " +
             "DeviceId=\"${safe(info.deviceId)}\", Version=\"${safe(info.version)}\", Token=\"$token\""
-    }
 
     // ---- plumbing ----------------------------------------------------------------
 

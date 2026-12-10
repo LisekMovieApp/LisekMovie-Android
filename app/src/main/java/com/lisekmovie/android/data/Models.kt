@@ -42,6 +42,15 @@ data class LoginRequest(
 )
 
 @Serializable
+data class LanguageRequest(@SerialName("ui_language") val uiLanguage: String)
+
+@Serializable
+data class PasswordRequest(
+    @SerialName("current_password") val currentPassword: String?,
+    @SerialName("new_password") val newPassword: String,
+)
+
+@Serializable
 data class LoginResponse(
     val token: String,
     val user: User = User(),

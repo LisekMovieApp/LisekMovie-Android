@@ -16,6 +16,7 @@ import com.lisekmovie.android.data.AppSettings
 import com.lisekmovie.android.update.Updater
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.ClientInfo
+import com.lisekmovie.android.data.PlaybackStore
 import com.lisekmovie.android.data.ServerEntry
 import com.lisekmovie.android.data.ServerStore
 import com.lisekmovie.android.data.Session
@@ -47,6 +48,9 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     /** Client for images and music streams: adds the session header for the signed-in server only. */
     lateinit var mediaHttp: OkHttpClient
         private set
+
+    /** Video player choices: languages, subtitles, autoplay. */
+    val playback: PlaybackStore by lazy { PlaybackStore(this) }
 
     /** The music player (background playback through AudioService). */
     private val audioLazy = lazy { AudioPlayer(this) }
@@ -122,6 +126,18 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         store.saveToken(server.id, token)
         saveServer(updated)
         open(updated)
+    }
+
+    /** Sets the account's interface language on the server, then here. */
+    suspend fun setLanguage(language: String) {
+        applyLanguage(api.setLanguage(language).uiLanguage.ifEmpty { language })
+    }
+
+    /** The server replaced the session after a password change: keep the new token. */
+    fun passwordChanged(token: String) {
+        val current = sessionState.value ?: return
+        store.saveToken(current.server.id, token)
+        sessionState.value = current.copy(token = token)
     }
 
     /** Back to the server list; the session stays saved for a quick switch back. */

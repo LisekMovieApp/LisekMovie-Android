@@ -48,6 +48,7 @@ fun SettingsScreen(app: LisekApp, onBack: () -> Unit) {
     val updater = app.updater
     val check by settings.checkUpdates.collectAsState()
     val auto by settings.autoUpdate.collectAsState()
+    val signedIn = app.session.collectAsState().value != null
     val dimens = LocalDimens.current
     val firstFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
@@ -59,27 +60,28 @@ fun SettingsScreen(app: LisekApp, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { PageHeader(stringResource(R.string.settings_title), onBack) }
-            item { SectionTitle(stringResource(R.string.settings_updates)) }
+            item { AccountSection(app, Modifier.focusRequester(firstFocus)) }
+            item { PlaybackSection(app, if (signedIn) Modifier else Modifier.focusRequester(firstFocus)) }
+            item { SettingsSection(stringResource(R.string.settings_updates)) }
             item {
-                ToggleRow(
+                SettingsToggle(
                     title = stringResource(R.string.settings_check_updates),
                     hint = null,
                     checked = check,
-                    modifier = Modifier.focusRequester(firstFocus),
                 ) {
                     settings.setCheckUpdates(!check)
                     updater.applySettings()
                 }
             }
             item {
-                ToggleRow(
+                SettingsToggle(
                     title = stringResource(R.string.settings_auto_update),
                     hint = stringResource(R.string.settings_auto_update_hint),
                     checked = check && auto,
                     enabled = check,
                 ) { settings.setAutoUpdate(!auto) }
             }
-            item { SectionTitle(stringResource(R.string.settings_about)) }
+            item { SettingsSection(stringResource(R.string.settings_about)) }
             item {
                 Text(
                     stringResource(R.string.about_version, BuildConfig.VERSION_NAME),
@@ -151,12 +153,16 @@ private fun UpdateStatus(app: LisekApp) {
 private fun Muted(text: String) = Text(text, color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
-private fun SectionTitle(text: String) =
+internal fun SettingLabel(text: String) =
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = Tokens.TextBody)
+
+@Composable
+internal fun SettingsSection(text: String) =
     Text(text, style = MaterialTheme.typography.titleMedium, color = Tokens.Gold, modifier = Modifier.padding(top = 12.dp))
 
 /** A whole-row switch: one press of OK (or a tap) flips it. */
 @Composable
-private fun ToggleRow(
+internal fun SettingsToggle(
     title: String,
     hint: String?,
     checked: Boolean,

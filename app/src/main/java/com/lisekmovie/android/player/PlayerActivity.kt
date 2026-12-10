@@ -34,11 +34,16 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import android.graphics.Color
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.Capabilities
+import com.lisekmovie.android.data.PlaybackPrefs
 import com.lisekmovie.android.data.PlaybackProgress
+import com.lisekmovie.android.data.SubtitleMode
 import com.lisekmovie.android.data.StartRequest
 import com.lisekmovie.android.data.StartResponse
 import kotlinx.coroutines.Job
@@ -89,6 +94,9 @@ class PlayerActivity : ComponentActivity() {
     private lateinit var nextUp: NextUpCard
     private var countdown: Job? = null
 
+    /** A new video: apply the subtitle settings (a restart for audio or quality keeps the viewer's pick). */
+    private var resetTracks = true
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A video takes over from the music player (desktop does the same).
@@ -138,6 +146,16 @@ class PlayerActivity : ComponentActivity() {
                 fail()
                 return@launch
             }
+            // No stream picked yet: ask again for the first preferred audio language the file has.
+            if (audioIndex == null) {
+                val wanted = app.playback.value.value.pickAudio(response.audioTracks, response.selectedAudioStreamIndex)
+                if (wanted != null) {
+                    audioIndex = wanted
+                    stopUnplayed(response)
+                    start(itemId, startOver, startAt ?: response.positionSeconds)
+                    return@launch
+                }
+            }
             session = response
             audioButton.visibility = if (response.audioTracks.size > 1) View.VISIBLE else View.GONE
             qualityButton.visibility = if (Quality.offered(response.sourceHeight).size > 1) View.VISIBLE else View.GONE
@@ -183,6 +201,10 @@ class PlayerActivity : ComponentActivity() {
                 playerView.player = created
                 created.addListener(listener)
             }
+        if (resetTracks) {
+            applyPlaybackPrefs(exo)
+            resetTracks = false
+        }
         exo.setMediaItem(item, (response.positionSeconds * 1000).toLong().coerceAtLeast(0))
         exo.prepare()
         exo.playWhenReady = true
@@ -204,6 +226,51 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onPlayerError(error: PlaybackException) = fail()
+    }
+
+    /** Ends a server session that never played (replaced before the first frame), keeping its position. */
+    private fun stopUnplayed(s: StartResponse) {
+        val progress = PlaybackProgress(
+            sessionId = s.sessionId,
+            positionSeconds = s.positionSeconds,
+            durationSeconds = s.durationSeconds ?: 0.0,
+            paused = true,
+            event = "stop",
+        )
+        app.appScope.launch { runCatching { app.api.reportProgress(progress) } }
+    }
+
+    /** Subtitle choice and look from the settings; set for each new video, kept across restarts. */
+    private fun applyPlaybackPrefs(exo: ExoPlayer) {
+        val prefs = app.playback.value.value
+        val languages = PlaybackPrefs.languageList(prefs.subtitleLanguages).toTypedArray()
+        val ignored = when (prefs.subtitleMode) {
+            SubtitleMode.Auto, SubtitleMode.Always -> 0
+            SubtitleMode.ForcedOnly -> C.SELECTION_FLAG_DEFAULT
+            SubtitleMode.Off -> C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED
+        }
+        exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+            // Auto follows the file's default track; Always takes any track in a preferred language.
+            .setPreferredTextLanguages(*(if (prefs.subtitleMode == SubtitleMode.Always) languages else emptyArray()))
+            .setPreferredAudioLanguages(*PlaybackPrefs.languageList(prefs.audioLanguages).toTypedArray())
+            .setIgnoredTextSelectionFlags(ignored)
+            .build()
+        playerView.subtitleView?.apply {
+            setApplyEmbeddedFontSizes(false)
+            setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * prefs.subtitleSize.scale)
+            setStyle(
+                CaptionStyleCompat(
+                    Color.WHITE,
+                    Color.argb(prefs.subtitleBackground * 255 / 100, 0, 0, 0),
+                    Color.TRANSPARENT,
+                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
+                    Color.BLACK,
+                    null,
+                ),
+            )
+        }
     }
 
     /** Sends one progress report; the answer sets the heartbeat interval. */
@@ -259,6 +326,7 @@ class PlayerActivity : ComponentActivity() {
             countdown?.cancel()
             nextUp.hide()
             audioIndex = null
+            resetTracks = true
             start(nextId, startOver = false)
         }
         nextUp.show(title, onPlay = playNext, onCancel = {
@@ -266,6 +334,11 @@ class PlayerActivity : ComponentActivity() {
             nextUp.hide()
             playerView.showController()
         })
+        // Autoplay off (settings): the card waits for Play, as on desktop.
+        if (!app.playback.value.value.autoplayNext) {
+            nextUp.setSecondsLeft(null)
+            return
+        }
         countdown = lifecycleScope.launch {
             for (left in NEXT_UP_SECONDS downTo 1) {
                 nextUp.setSecondsLeft(left)
