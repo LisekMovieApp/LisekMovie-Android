@@ -1,36 +1,41 @@
 # UI parity: web panel and desktop to Android
 
-Screens, endpoints and status in 0.1.1. Web routes and components: LisekMovie-Desktop
+Screens, endpoints and status in 0.2.0. Web routes and components: LisekMovie-Desktop
 `docs/UI_PARITY.md`.
 
-| Screen | Endpoints | Android 0.1.1 |
+| Screen | Endpoints | Android 0.2.0 |
 |---|---|---|
-| Server list / add / edit (desktop-only in the web sense) | `GET /api/health`, `GET /api/status` | done: list with online/offline and version, add, edit, delete, auto-open last server. Reordering and "favourite": later |
-| Login | `POST /api/auth/login` | done, per server. Forced password change: message pointing to the web panel |
-| Home | `/api/home`, `/api/me/list`, `/api/libraries` | done: hero (single item), continue watching, Top 10, recently added, recommended, popular. Book rows: later |
-| Library (movies, series) | `/api/libraries/{id}/items` | done: grid, sort, paging, A–Z jump bar, title filter. Library rows (recent, popular, collections) and shuffle: later |
-| Movie / series details | `/api/media/{id}`, `/details`, `/season-cards`, `/seasons/{n}/episodes`, `/api/me/list` | done: backdrop, logo, poster, facts, play/resume/start over, seasons, episodes, scenes, cast, collection, watched and favourite toggles. Stream picker before play: later |
-| Player | `POST /api/media/{id}/playback`, stream/HLS/subtitles, `POST /api/telemetry/playback-progress`, `/api/media/{id}/next` | done: direct play, HLS, quality, audio track, subtitles, progress, next-episode countdown, PiP (phone). Trickplay thumbnails on the seek bar: later |
-| Search | `GET /api/search` | done: films, series, episodes, people, collections |
+| Server list / add / edit (desktop-only in the web sense) | `GET /api/health`, `GET /api/status` | done: list with online/offline and version, add, edit, delete, auto-open last server, self-signed certificate trust with fingerprint (and "Certificate to check" when it changes). Reordering and "favourite": later |
+| Login | `POST /api/auth/login` | done, per server, including the forced password change |
+| Home | `/api/home`, `/api/me/list`, `/api/libraries` | done: hero (single item), continue watching, continue listening, continue reading, Top 10, recently added, recommended, popular |
+| Library (movies, series) | `/api/libraries/{id}/items` | done: grid, sort, paging, A–Z jump bar, title filter, rows (recently added, collections, recommended, popular), shuffle with "unwatched first" |
+| Movie / series details | `/api/media/{id}`, `/details`, `/season-cards`, `/seasons/{n}/episodes`, `/api/me/list` | done: backdrop, logo, poster, facts, play/resume/start over, stream picker (version, audio, subtitles), seasons, episodes, scenes, cast, collection, watched and favourite toggles |
+| Player | `POST /api/media/{id}/playback`, stream/HLS/subtitles, `POST /api/telemetry/playback-progress`, `/api/media/{id}/next` | done: direct play, HLS, quality, audio track, subtitles, progress, next-episode countdown, PiP (phone), trickplay thumbnails on the seek bar, preferred languages and subtitle look from Settings |
+| Search | `GET /api/search` | done: films, series, episodes, people, collections; voice input |
 | My list | `GET /api/me/list` | done: continue watching, favourites, watched |
 | Person | `/api/people/{id}`, `/image` | done: photo, facts, biography, filmography |
 | Collection | `/api/collections/{id}` | done: poster grid, backdrop |
 | Live TV | `/api/livetv/*` | done: channels, programme guide, channel player |
-| Settings / about | GitHub Releases API | done: update switches, version, "Check for updates" (see README, "In-app updates") |
-| Music | `/api/music/*` | later: library, album / artist / playlist pages, player with queue, background playback |
-| Audiobooks | `/api/audiobooks/*` | later: chapters, bookmarks, speed, background playback |
-| E-books and comics | `/api/ebooks/*` | later: reader |
-| Profile | `/api/auth/me`, `PUT /api/users/me/language`, `POST /api/auth/password`, avatar | later: interface language, password change, avatar |
+| Settings / about | GitHub Releases API | done: playback settings, account (interface language, password change), update switches, version, "Check for updates" (see README, "In-app updates") |
+| Music | `/api/music/*` | done: library, album / artist / playlist pages, liked tracks, player with queue, shuffle, repeat, lyrics, background playback, mini player |
+| Audiobooks | `/api/audiobooks/*` | done: grid with filters, chapters, bookmarks, speed, skips, background playback, progress |
+| E-books and comics | `/api/ebooks/*` | done: library, book page, EPUB / FB2 / HTML / text reader, comics, saved place; PDF and others in the system viewer |
+| Profile | `/api/auth/me`, `PUT /api/users/me/language`, `POST /api/auth/password`, avatar | done: interface language, password change. Avatar: later |
 | Watch together | `/api/syncplay/*` | later (also later on desktop) |
 | Concerts | `/api/concerts/*` | later (also later on desktop) |
 | Admin | | out of scope |
 
-## Android-only ideas
+## Android-only ideas (later)
 
-- Android TV home screen: a "Watch Next" entry for continue watching, and a LisekMovie channel.
 - Chromecast (cast a film from the phone to a TV).
 - Quick Connect (sign in a TV with a code): needs the server first, see
   `proposals/QUICK_CONNECT.md`.
+
+## Android-only (done in 0.2.0)
+
+- Android TV home screen: "Play Next" entries for what you are watching, and the
+  "LisekMovie: Top 10" channel.
+- Voice search through the system search and the TV remote's voice key.
 
 ## Deliberate differences from the web panel
 

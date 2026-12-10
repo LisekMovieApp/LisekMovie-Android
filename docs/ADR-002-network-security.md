@@ -23,7 +23,16 @@ traffic by default since API 28.
   server, so the player never sees the session token.
 - HTTPS uses the system trust store. A self-signed certificate does not work in 0.1.0.
 
-## Later (A2+)
+## 0.2.0: self-signed servers
+
+Done in `data/Tls.kt` (`PinningTrust`): the user accepts a server's certificate once, after
+seeing its SHA-256 fingerprint, and the pin is stored with that server (`cert_sha256`). For a
+pinned host and port only that certificate is accepted (hostname included); a different one
+is refused and shown as "changed" with both fingerprints. Hosts without a pin use the system
+trust store and hostname check unchanged. The API, image, audio and video clients are all built
+from that client, so streams and HLS segments are covered.
+
+## Original plan (A2+)
 
 Self-signed servers: show the certificate's SHA-256 fingerprint, pin it per server after the
 user confirms (OkHttp `CertificatePinner` plus a custom `X509TrustManager` for that host

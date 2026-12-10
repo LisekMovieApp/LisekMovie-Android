@@ -4,30 +4,47 @@ Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/Lise
 server, for phones, tablets and Android TV, in one APK. The server is the only source of
 data; the app stores only the saved servers and one session token per server.
 
-Status: **0.1.1** (built by CI, tested in the Android 16 phone and TV emulators; see "Testing").
+Status: **0.2.0** (built by CI, tested in the Android 16 phone and TV emulators; see "Testing").
 
-## What works in 0.1.1
+## What works in 0.2.0
 
 - Server list: add (IP or name, with or without port, http/https, base path), edit, delete,
   online/offline and version, "connect to the last server automatically".
 - Sign in per server; the session token is encrypted with the Android Keystore. Passwords
   are never stored. An expired session opens the login form again.
-- Home like the web panel: hero, continue watching, Top 10, recently added, recommended, popular.
-- Library grid (films, series) with sorting, paging, an A–Z jump bar and a title filter.
-- Movie / series page: backdrop, poster, facts, play / resume / start over, seasons and
-  episodes, scenes, cast, collection, watched and favourite toggles.
+- Home like the web panel: hero, continue watching, continue listening, continue reading,
+  Top 10, recently added, recommended, popular.
+- Library grid (films, series) with sorting, paging, an A–Z jump bar and a title filter;
+  rows (recently added, collections, recommended, popular) and shuffle.
+- Movie / series page: backdrop, poster, facts, play / resume / start over, stream picker
+  (version, audio, subtitles), seasons and episodes, scenes, cast, collection, watched and
+  favourite toggles.
+- Music: albums, artists, tracks, playlists, liked tracks; background playback with a media
+  notification (Media3 MediaSessionService), queue, shuffle, repeat, likes, playlists, lyrics,
+  mini player.
+- Audiobooks: chapters, bookmarks, -15/+30 s, speed 0.75–2.5x, background playback, progress
+  saved on the server.
+- E-books and comics: EPUB, FB2, HTML and text reader (contents, themes, font size), comic
+  pages, place saved with the same locators as desktop and web; PDF and others open in the
+  system viewer.
 - Search, My list, person pages, collections, live TV with the programme guide.
 - Player (Media3 ExoPlayer): direct play with seeking, HLS when the server transcodes,
   quality, external subtitles (WebVTT) plus embedded audio/subtitle tracks from the player's
   track menu, progress reports (`play`, `pause`, `seek`, heartbeat, `stop`, `ended`),
-  next-episode countdown, Picture-in-Picture on phones, remote and media keys.
-- Settings: update check and download (see "In-app updates"), app version.
+  next-episode countdown, seek-bar thumbnails (trickplay), Picture-in-Picture on phones,
+  remote and media keys.
+- Settings: playback (audio and subtitle languages, subtitle mode, size and background,
+  quality, autoplay), account (interface language, password change), update check and
+  download (see "In-app updates"), app version.
+- Search with voice input (microphone button, system search, the TV remote's voice key).
+- Self-signed HTTPS servers: trust on first use with the SHA-256 fingerprint, pinned per
+  server (see `docs/ADR-002-network-security.md`).
 - Android TV: leanback launcher entry and banner, D-pad focus with a gold ring on every
-  element, overscan-safe margins.
+  element, overscan-safe margins, "Play Next" entries for what you are watching and a
+  "LisekMovie: Top 10" home screen channel.
 
-Not yet: music, audiobooks, e-books, profile (language, password change, avatar), stream
-picker before play, trickplay thumbnails, playback settings, self-signed certificate pinning,
-MediaSession/background audio. See `docs/UI_PARITY_ANDROID.md`.
+Not yet: avatar upload, watch together, concerts, Quick Connect, Chromecast. See
+`docs/UI_PARITY_ANDROID.md`.
 
 ## Build
 
@@ -121,8 +138,11 @@ app/src/main/java/com/lisekmovie/android/
   data/                    API client, models, server store (Keystore), device capabilities
   ui/theme/Theme.kt        design tokens from the web panel (single source of colours/sizes)
   ui/components/           cards, rows, buttons, top bar (focus look for D-pad)
-  ui/servers|home|library|details/
-  player/PlayerActivity.kt Media3 player and progress reporting
+  ui/servers|home|library|details|browse|music|books|reader|settings/
+  player/                  Media3 video and live TV players, progress reporting
+  audio/                   background audio (music, audiobooks): MediaSessionService and queue
+  update/                  in-app update check and download
+  tv/TvHome.kt             Android TV home screen: Watch Next and the app's channel
 docs/                      ADRs, phase 1 report, UI parity, notes
 proposals/                 server-side changes this client would like (not implemented)
 ```
