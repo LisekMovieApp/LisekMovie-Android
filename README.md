@@ -1,10 +1,51 @@
-# LisekMovie for Android and Android TV
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="LisekMovie logo" width="140" />
+</p>
+
+<h1 align="center">LisekMovie for Android</h1>
+
+<p align="center">
+  <strong>Your films, series, music and books — on your phone and your TV.</strong><br />
+  Native client for a self-hosted LisekMovie server: Kotlin · Jetpack Compose · Media3 · one APK for phones, tablets and Android TV
+</p>
+
+<p align="center">
+  <a href="https://github.com/LisekMovieApp/LisekMovie-Android/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/LisekMovieApp/LisekMovie-Android?sort=semver&label=release&color=bda24d" /></a>
+  <a href="https://github.com/LisekMovieApp/LisekMovie-Android/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/LisekMovieApp/LisekMovie-Android/ci.yml?branch=main&label=CI" /></a>
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2-7f52ff?logo=kotlin&logoColor=white" />
+  <img alt="Jetpack Compose" src="https://img.shields.io/badge/Jetpack-Compose-4285f4?logo=jetpackcompose&logoColor=white" />
+  <img alt="Media3" src="https://img.shields.io/badge/Media3-1.8-555" />
+  <img alt="Android" src="https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-34a853?logo=android&logoColor=white" />
+  <img alt="Platforms" src="https://img.shields.io/badge/platform-Phone%20·%20Android%20TV-555" />
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT-555" /></a>
+</p>
+
+<p align="center">
+  <a href="#download">Download</a> ·
+  <a href="#what-works-in-020">What works</a> ·
+  <a href="#build">Build</a> ·
+  <a href="#releases--signing">Releases</a> ·
+  <a href="#testing">Testing</a>
+</p>
+
+---
 
 Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
 server, for phones, tablets and Android TV, in one APK. The server is the only source of
 data; the app stores only the saved servers and one session token per server.
 
 Status: **0.2.0** (built by CI, tested in the Android 16 phone and TV emulators; see "Testing").
+
+## Download
+
+Get `LisekMovie-x.y.z.apk` from
+[Releases](https://github.com/LisekMovieApp/LisekMovie-Android/releases).
+
+- **Phone or tablet:** open the APK and allow installing from unknown sources when Android asks.
+- **Android TV:** copy the APK on a USB stick, use the Downloader app, or run
+  `adb install LisekMovie-x.y.z.apk`.
+
+After that the app updates itself (see "In-app updates").
 
 ## What works in 0.2.0
 
