@@ -67,11 +67,13 @@ fun ServersScreen(
     onEdit: (String) -> Unit,
     onLogin: (String) -> Unit,
     onSettings: () -> Unit = {},
+    onDownloads: () -> Unit = {},
 ) {
     val servers by app.servers.collectAsState()
     val reach = remember { mutableStateMapOf<String, Reach>() }
     val dimens = LocalDimens.current
     val firstFocus = remember { FocusRequester() }
+    val showDownloads = com.lisekmovie.android.ui.home.hasDownloads(app)
 
     LaunchedEffect(servers) {
         for (server in servers) {
@@ -136,6 +138,17 @@ fun ServersScreen(
                         .fillMaxWidth()
                         .then(if (servers.isEmpty()) Modifier.focusRequester(firstFocus) else Modifier),
                 )
+            }
+            if (showDownloads) {
+                item {
+                    LisekButton(
+                        stringResource(R.string.downloads_title),
+                        onClick = onDownloads,
+                        primary = false,
+                        icon = R.drawable.ic_download,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
             item {
                 LisekButton(

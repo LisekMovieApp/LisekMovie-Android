@@ -365,7 +365,13 @@ fun Loading(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifier, onServers: (() -> Unit)? = null) {
+fun ErrorState(
+    message: String,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    onServers: (() -> Unit)? = null,
+    onDownloads: (() -> Unit)? = null,
+) {
     Column(
         modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -377,6 +383,10 @@ fun ErrorState(message: String, onRetry: () -> Unit, modifier: Modifier = Modifi
             LisekButton(stringResource(R.string.retry), onRetry, primary = false, icon = R.drawable.ic_refresh)
             // A server problem the user fixes on the server list (a changed certificate).
             if (onServers != null) LisekButton(stringResource(R.string.switch_server), onServers, primary = false)
+        }
+        if (onDownloads != null) {
+            Spacer(Modifier.height(12.dp))
+            LisekButton(stringResource(R.string.downloads_title), onDownloads, icon = R.drawable.ic_download)
         }
     }
 }

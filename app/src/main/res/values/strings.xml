@@ -333,4 +333,28 @@
     <string name="cert_previous">Accepted before</string>
     <string name="cert_trust">Trust this certificate</string>
     <string name="server_certificate">Certificate to check</string>
+    <!-- Offline downloads (phones) -->
+    <string name="downloads_title">Downloads</string>
+    <string name="download">Download</string>
+    <string name="download_season">Download season</string>
+    <string name="season_downloaded">Season downloaded</string>
+    <string name="play_downloaded">Play from phone</string>
+    <string name="download_retry">Retry download</string>
+    <string name="downloading_percent">Downloading %1$d%%</string>
+    <string name="download_queued">Waiting to download</string>
+    <string name="download_preparing">Preparing download…</string>
+    <string name="download_progress">%1$s of %2$s</string>
+    <string name="download_done">Downloaded</string>
+    <string name="download_waiting">Paused: no connection to the server</string>
+    <string name="download_failed">Download failed</string>
+    <string name="download_not_allowed">Downloads are turned off for this account</string>
+    <string name="download_delete">Delete download</string>
+    <string name="download_cancel">Cancel download</string>
+    <string name="download_delete_title">Delete %1$s?</string>
+    <string name="download_delete_body">The file is removed from this phone. Your progress stays on the server.</string>
+    <string name="downloads_space">Used %1$s · free %2$s</string>
+    <string name="downloads_empty">Nothing downloaded yet. Use Download on a film or an episode to watch it without a connection.</string>
+    <string name="downloads_watched">Watched</string>
+    <string name="downloads_not_synced">Progress not sent yet</string>
+    <string name="offline_play_failed">This file cannot be played on this device</string>
 </resources>

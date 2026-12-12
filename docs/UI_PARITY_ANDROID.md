@@ -37,6 +37,17 @@ Screens, endpoints and status in 0.2.0. Web routes and components: LisekMovie-De
   "LisekMovie: Top 10" channel.
 - Voice search through the system search and the TV remote's voice key.
 
+## Offline downloads (phones, after 0.2.0)
+
+- Web: "Download" saves the original file in the browser. Android: "Download" (film),
+  a download icon per episode and "Download season" keep the file in the app's own storage
+  and play it in the app without a connection (`download/`, `player/OfflinePlayerActivity.kt`).
+- Same server API as the web (`/api/me/access`, `/api/media/{id}/download-ticket`,
+  `/api/media/{id}/download` with HTTP Range). External subtitles come from a short playback
+  session; positions watched offline are sent back as a playback session started and stopped
+  at that position, or as "watched". No server change.
+- Hidden on Android TV.
+
 ## Deliberate differences from the web panel
 
 - Phone: the hero is taller (4:5) and the details page stacks poster and facts vertically.

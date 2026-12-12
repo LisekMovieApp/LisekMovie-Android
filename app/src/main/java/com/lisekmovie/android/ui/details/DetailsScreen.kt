@@ -220,6 +220,12 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
                         Spacer(Modifier.height(10.dp))
                         ProgressLine(data.state!!.progress, Modifier.widthIn(max = 280.dp))
                     }
+                    if (!item.isSeries) {
+                        Spacer(Modifier.height(10.dp))
+                        DownloadButton(app, item.id, nav.downloads) {
+                            filmDownload(app, item, details?.runtimeMinutes, data.state?.positionSeconds)
+                        }
+                    }
                     if (!item.isSeries && details != null) {
                         Spacer(Modifier.height(12.dp))
                         StreamPicker(details, audioPick, subtitlePick, { audioPick = it }, { subtitlePick = it })
@@ -342,7 +348,7 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
             }
             if (selectedSeason >= 0) {
                 item(key = "season-$selectedSeason") {
-                    SeasonEpisodes(app, item.id, selectedSeason, nav, resumeTick + seasonTick)
+                    SeasonEpisodes(app, item, selectedSeason, nav, resumeTick + seasonTick)
                 }
             }
         }
@@ -351,8 +357,10 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
 }
 
 @Composable
-private fun SeasonEpisodes(app: LisekApp, seriesId: String, season: Int, nav: Nav, resumeTick: Int) {
+private fun SeasonEpisodes(app: LisekApp, series: MediaItem, season: Int, nav: Nav, resumeTick: Int) {
+    val seriesId = series.id
     val dimens = LocalDimens.current
+    val canDownload = rememberCanDownload(app)
     val load = rememberLoad("season-$seriesId-$season") { app.api.season(seriesId, season) }
     LaunchedEffect(resumeTick) { if (resumeTick > 0) load.reload(silent = true) }
     val state by load.state.collectAsState()
@@ -360,14 +368,25 @@ private fun SeasonEpisodes(app: LisekApp, seriesId: String, season: Int, nav: Na
         when (val s = state) {
             Load.Loading -> Box(Modifier.fillMaxWidth().height(120.dp)) { Loading() }
             is Load.Failed -> Text(stringResource(errorMessage(s.error)), color = Tokens.Error)
-            is Load.Ok -> s.value.episodes.forEach { episode -> EpisodeRow(app, episode) { nav.play(episode.id, false) } }
+            is Load.Ok -> {
+                if (canDownload && s.value.episodes.isNotEmpty()) SeasonDownloadButton(app, series, season, s.value.episodes)
+                s.value.episodes.forEach { episode ->
+                    EpisodeRow(
+                        app,
+                        episode,
+                        trailing = if (!canDownload) null else {
+                            { EpisodeDownloadIcon(app, episode.id, nav.downloads) { episodeDownload(app, series, season, episode) } }
+                        },
+                    ) { nav.play(episode.id, false) }
+                }
+            }
         }
     }
 }
 
 /** EpisodeCard of the web panel, as a row: 16:9 thumbnail, number and title, overview, progress. */
 @Composable
-private fun EpisodeRow(app: LisekApp, episode: Episode, onClick: () -> Unit) {
+private fun EpisodeRow(app: LisekApp, episode: Episode, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val dimens = LocalDimens.current
     Row(
         Modifier
@@ -404,6 +423,7 @@ private fun EpisodeRow(app: LisekApp, episode: Episode, onClick: () -> Unit) {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
+        trailing?.invoke()
     }
 }
 

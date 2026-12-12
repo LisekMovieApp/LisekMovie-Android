@@ -143,6 +143,9 @@ fun TopBar(
             )
             if (compact) Spacer(Modifier.weight(1f)) else tabs(Modifier.weight(1f).padding(horizontal = 8.dp))
             IconAction(R.drawable.ic_search, stringResource(R.string.search), nav.search)
+            if (!dimens.isTv && com.lisekmovie.android.download.Offline.available(LocalContext.current)) {
+                IconAction(R.drawable.ic_download, stringResource(R.string.downloads_title), nav.downloads)
+            }
             IconAction(R.drawable.ic_tune, stringResource(R.string.settings_title), nav.settings)
             IconAction(R.drawable.ic_tv, stringResource(R.string.switch_server), nav.switchServer)
             IconAction(R.drawable.ic_logout, stringResource(R.string.log_out), nav.logout)

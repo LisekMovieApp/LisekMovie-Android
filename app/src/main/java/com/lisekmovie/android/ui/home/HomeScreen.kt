@@ -103,6 +103,8 @@ data class Nav(
     val ebook: (String) -> Unit = {},
     /** Opens the reader on one file of a book. */
     val read: (bookId: String, fileId: String) -> Unit = { _, _ -> },
+    /** Films and episodes saved on this phone. */
+    val downloads: () -> Unit = {},
 )
 
 /** Home: hero, continue watching, Top 10 and the server's rows (`GET /api/home`). */
@@ -133,6 +135,8 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
                 { load.reload() },
                 // Without the page there is no top bar: the way to the server list (and its certificate).
                 onServers = nav.switchServer,
+                // Offline: what is saved on the phone still plays.
+                onDownloads = if (hasDownloads(app)) nav.downloads else null,
             )
             is Load.Ok -> HomeContent(app, s.value, nav)
         }
@@ -324,4 +328,12 @@ private fun badgeLabel(code: String?): String? = when (code) {
     "new_episodes" -> stringResource(R.string.badge_new_episodes)
     "new_movie" -> stringResource(R.string.badge_new_movie)
     else -> null
+}
+
+/** Phone with at least one download: offline screens offer the downloads page. */
+@Composable
+fun hasDownloads(app: LisekApp): Boolean {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val all by app.offline.store.all.collectAsState()
+    return com.lisekmovie.android.download.Offline.available(context) && all.isNotEmpty()
 }

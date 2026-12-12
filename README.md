@@ -80,6 +80,12 @@ After that the app updates itself (see "In-app updates").
 - Search with voice input (microphone button, system search, the TV remote's voice key).
 - Self-signed HTTPS servers: trust on first use with the SHA-256 fingerprint, pinned per
   server (see `docs/ADR-002-network-security.md`).
+- Offline downloads (phones and tablets, not TV): download a film, an episode or a whole
+  season (the server's original file, `POST /api/media/{id}/download-ticket`), resume broken
+  downloads, Downloads page (also reachable from the server list and the "cannot connect"
+  page), play without a connection with saved external subtitles, delete. The position
+  watched offline goes back to the server when it can be reached again. Needs no server
+  change; the server's "can download" setting per account is respected.
 - Android TV: leanback launcher entry and banner, D-pad focus with a gold ring on every
   element, overscan-safe margins, "Play Next" entries for what you are watching and a
   "LisekMovie: Top 10" home screen channel.
@@ -183,6 +189,7 @@ app/src/main/java/com/lisekmovie/android/
   player/                  Media3 video and live TV players, progress reporting
   audio/                   background audio (music, audiobooks): MediaSessionService and queue
   update/                  in-app update check and download
+  download/                offline downloads: queue, foreground download service, progress sync
   tv/TvHome.kt             Android TV home screen: Watch Next and the app's channel
 docs/                      ADRs, phase 1 report, UI parity, notes
 proposals/                 server-side changes this client would like (not implemented)

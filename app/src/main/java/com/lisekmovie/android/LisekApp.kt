@@ -10,6 +10,7 @@ import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.lisekmovie.android.data.ApiClient
+import com.lisekmovie.android.download.Offline
 import com.lisekmovie.android.audio.AudioPlayer
 import com.lisekmovie.android.audio.BookPlayer
 import com.lisekmovie.android.data.AppSettings
@@ -53,6 +54,9 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     /** Client for images and music streams: adds the session header for the signed-in server only. */
     lateinit var mediaHttp: OkHttpClient
         private set
+
+    /** Films and episodes saved on this phone for offline viewing. */
+    val offline: Offline by lazy { Offline(this) }
 
     /** Video player choices: languages, subtitles, autoplay. */
     val playback: PlaybackStore by lazy { PlaybackStore(this) }
@@ -112,6 +116,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         updater = Updater(this, http, settings, appScope)
         updater.start()
         serversState.value = sortedServers()
+        offline.start()
         // Connect to the last used server automatically when it still has a session.
         store.lastServerId?.let { id -> serversState.value.firstOrNull { it.id == id }?.let(::open) }
     }
@@ -124,6 +129,9 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         touch(server)
         // The account's language may have been changed in the web panel since the last visit.
         appScope.launch { runCatching { api.me() }.onSuccess { applyLanguage(it.uiLanguage) } }
+        // Downloads of this server go on, and positions watched offline go back to it.
+        offline.resumeWaiting()
+        offline.syncSoon()
         return true
     }
 
@@ -203,6 +211,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
             sessionState.value = null
         }
         store.remove(id)
+        offline.store.removeServer(id)
         refreshPins()
         serversState.value = sortedServers()
     }

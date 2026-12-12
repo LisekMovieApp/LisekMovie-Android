@@ -54,6 +54,7 @@ import com.lisekmovie.android.ui.browse.MyListScreen
 import com.lisekmovie.android.ui.browse.PersonScreen
 import com.lisekmovie.android.ui.browse.SearchScreen
 import com.lisekmovie.android.ui.details.DetailsScreen
+import com.lisekmovie.android.ui.downloads.DownloadsScreen
 import com.lisekmovie.android.ui.home.HomeScreen
 import com.lisekmovie.android.ui.home.Nav
 import com.lisekmovie.android.ui.library.LibraryScreen
@@ -94,6 +95,9 @@ class MainActivity : ComponentActivity() {
     /** Set by the music notification: the main graph opens the full player. */
     private var openNowPlaying by mutableIntStateOf(0)
 
+    /** Set by the download notification: the graph opens the downloads page. */
+    private var openDownloads by mutableIntStateOf(0)
+
     /** A search sent by the system (the TV's voice search), opened by the main graph. */
     private var pendingSearch by mutableStateOf<String?>(null)
 
@@ -108,6 +112,7 @@ class MainActivity : ComponentActivity() {
     private fun handle(intent: Intent?) {
         when (intent?.action) {
             ACTION_NOW_PLAYING -> openNowPlaying++
+            ACTION_DOWNLOADS -> openDownloads++
             Intent.ACTION_SEARCH -> pendingSearch = intent.getStringExtra(SearchManager.QUERY)?.trim()?.takeIf { it.isNotEmpty() }?.take(100)
             Intent.ACTION_VIEW -> pendingLink = intent.data?.takeIf { it.scheme == LINK_SCHEME }
         }
@@ -175,6 +180,12 @@ class MainActivity : ComponentActivity() {
         val nav = rememberNavController()
         val expired by app.expiredServerId.collectAsState()
         val start = expired?.let { "login/$it?expired=true" } ?: "servers"
+        LaunchedEffect(openDownloads) {
+            if (openDownloads > 0) {
+                openDownloads = 0
+                nav.navigate("downloads") { launchSingleTop = true }
+            }
+        }
         NavHost(nav, startDestination = start) {
             composable("servers") {
                 ServersScreen(
@@ -183,9 +194,11 @@ class MainActivity : ComponentActivity() {
                     onEdit = { id -> nav.navigate("edit?id=$id") },
                     onLogin = { id -> nav.navigate("login/$id") },
                     onSettings = { nav.navigate("settings") { launchSingleTop = true } },
+                    onDownloads = { nav.navigate("downloads") { launchSingleTop = true } },
                 )
             }
             composable("settings") { SettingsRoute(onBack = { nav.popBackStack() }) }
+            composable("downloads") { DownloadsScreen(app, onBack = { if (!nav.popBackStack()) nav.navigate("servers") }) }
             composable("edit?id={id}", listOf(navArgument("id") { type = NavType.StringType; nullable = true })) { entry ->
                 EditServerScreen(
                     app = app,
@@ -267,6 +280,7 @@ class MainActivity : ComponentActivity() {
                 audiobook = { id -> nav.navigate("audiobook/$id") { launchSingleTop = true } },
                 ebook = { id -> nav.navigate("ebook/$id") { launchSingleTop = true } },
                 read = { book, file -> nav.navigate("read/$book/$file") { launchSingleTop = true } },
+                downloads = { nav.navigate("downloads") { launchSingleTop = true } },
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }
@@ -282,6 +296,12 @@ class MainActivity : ComponentActivity() {
             when (link.host) {
                 "play" -> actions.play(id, false)
                 "details" -> actions.details(id)
+            }
+        }
+        LaunchedEffect(openDownloads) {
+            if (openDownloads > 0) {
+                openDownloads = 0
+                actions.downloads()
             }
         }
         LaunchedEffect(openNowPlaying) {
@@ -317,12 +337,16 @@ class MainActivity : ComponentActivity() {
                 ReaderScreen(app, entry.arguments?.getString("book").orEmpty(), entry.arguments?.getString("file").orEmpty(), onClose = { nav.popBackStack() })
             }
             composable("now-playing") { NowPlayingRoute(actions, onBack = { nav.popBackStack() }) }
+            composable("downloads") { DownloadsScreen(app, onBack = { nav.popBackStack() }, resumeTick = resumeTick) }
         }
     }
 
     companion object {
         /** Opens the full music player (from the playback notification). */
         const val ACTION_NOW_PLAYING = "com.lisekmovie.android.NOW_PLAYING"
+
+        /** Opens the downloads page (from the download notification). */
+        const val ACTION_DOWNLOADS = "com.lisekmovie.android.DOWNLOADS"
 
         /** Scheme of the links on the TV's home screen. */
         const val LINK_SCHEME = "lisekmovie"

@@ -291,6 +291,18 @@ class ApiClient(
     suspend fun reportProgress(progress: PlaybackProgress): ProgressAck =
         send("POST", "api/telemetry/playback-progress", serializer(), encode(progress))
 
+    // ---- downloads (offline viewing) ------------------------------------------
+
+    /** `GET /api/me/access`: may this account download? */
+    suspend fun myAccess(): MyAccess = get("api/me/access")
+
+    /**
+     * `POST /api/media/{id}/download-ticket`: a URL for the original file that works
+     * without the session header for some hours, with HTTP Range for resuming.
+     */
+    suspend fun downloadTicket(itemId: String): DownloadTicket =
+        send("POST", "api/media/${seg(itemId)}/download-ticket", serializer(), encode(JsonObject(emptyMap())))
+
     suspend fun nextEpisode(itemId: String): NextEpisode? = try {
         get<NextEpisode?>("api/media/${seg(itemId)}/next")?.takeIf { it.id.isNotEmpty() }
     } catch (e: ApiException) {

@@ -521,3 +521,20 @@ data class ErrorBody(
     @SerialName("error_code") val errorCode: String? = null,
     val message: String? = null,
 )
+
+// ---- downloads (/api/me/access, /api/media/{id}/download-ticket) -------------
+
+@Serializable
+data class MyAccess(
+    @SerialName("can_download") val canDownload: Boolean = false,
+    val restricted: Boolean = false,
+)
+
+@Serializable
+data class DownloadTicket(
+    /** Server-relative URL with `?ticket=`; no header needed. */
+    val url: String = "",
+    @SerialName("file_name") val fileName: String = "",
+    @SerialName("size_bytes") val sizeBytes: Long = 0,
+    @SerialName("expires_in") val expiresIn: Long = 0,
+)
