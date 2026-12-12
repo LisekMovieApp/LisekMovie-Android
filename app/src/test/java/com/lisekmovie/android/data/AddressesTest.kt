@@ -10,7 +10,7 @@ class AddressesTest {
 
     @Test
     fun noPortTriesDefaultPortFirstForHttp() {
-        assertEquals(listOf("http://10.0.0.250:8096", "http://10.0.0.250"), tried("10.0.0.250"))
+        assertEquals(listOf("http://192.168.1.20:8096", "http://192.168.1.20"), tried("192.168.1.20"))
         assertEquals(listOf("http://nas.local:8096/lisek", "http://nas.local/lisek"), tried("http://nas.local/lisek/"))
     }
 
@@ -21,8 +21,8 @@ class AddressesTest {
 
     @Test
     fun typedPortIsUsedExactly() {
-        assertEquals(listOf("http://10.0.0.250:8096"), tried("10.0.0.250:8096"))
-        assertEquals(listOf("http://10.0.0.250"), tried("10.0.0.250:80"))
+        assertEquals(listOf("http://192.168.1.20:8096"), tried("192.168.1.20:8096"))
+        assertEquals(listOf("http://192.168.1.20"), tried("192.168.1.20:80"))
         assertEquals(listOf("https://movies.example.com:8443"), tried("https://movies.example.com:8443"))
         assertEquals(listOf("http://[fd00::1]:9000"), tried("[fd00::1]:9000"))
     }
