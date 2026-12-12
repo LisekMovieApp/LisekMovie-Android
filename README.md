@@ -22,7 +22,7 @@
 
 <p align="center">
   <a href="#download">Download</a> ·
-  <a href="#what-works-in-020">What works</a> ·
+  <a href="#what-works-in-030">What works</a> ·
   <a href="#build">Build</a> ·
   <a href="#releases--signing">Releases</a> ·
   <a href="#testing">Testing</a>
@@ -34,7 +34,7 @@ Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/Lise
 server, for phones, tablets and Android TV, in one APK. The server is the only source of
 data; the app stores only the saved servers and one session token per server.
 
-Status: **0.2.0** (built by CI, tested in the Android 16 phone and TV emulators; see "Testing").
+Status: **0.3.0** (built by CI, tested in the Android 16 phone and TV emulators; see "Testing").
 
 ## Download
 
@@ -47,7 +47,7 @@ Get `LisekMovie-x.y.z.apk` from
 
 After that the app updates itself (see "In-app updates").
 
-## What works in 0.2.0
+## What works in 0.3.0
 
 - Server list: add (IP or name, with or without port, http/https, base path), edit, delete,
   online/offline and version, "connect to the last server automatically".

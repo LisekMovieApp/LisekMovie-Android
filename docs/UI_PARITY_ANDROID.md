@@ -1,9 +1,9 @@
 # UI parity: web panel and desktop to Android
 
-Screens, endpoints and status in 0.2.0. Web routes and components: LisekMovie-Desktop
+Screens, endpoints and status in 0.3.0. Web routes and components: LisekMovie-Desktop
 `docs/UI_PARITY.md`.
 
-| Screen | Endpoints | Android 0.2.0 |
+| Screen | Endpoints | Android 0.3.0 |
 |---|---|---|
 | Server list / add / edit (desktop-only in the web sense) | `GET /api/health`, `GET /api/status` | done: list with online/offline and version, add, edit, delete, auto-open last server, self-signed certificate trust with fingerprint (and "Certificate to check" when it changes). Reordering and "favourite": later |
 | Login | `POST /api/auth/login` | done, per server, including the forced password change |
@@ -37,7 +37,7 @@ Screens, endpoints and status in 0.2.0. Web routes and components: LisekMovie-De
   "LisekMovie: Top 10" channel.
 - Voice search through the system search and the TV remote's voice key.
 
-## Offline downloads (phones, after 0.2.0)
+## Offline downloads (phones, since 0.3.0)
 
 - Web: "Download" saves the original file in the browser. Android: "Download" (film),
   a download icon per episode and "Download season" keep the file in the app's own storage
