@@ -3,13 +3,19 @@ package com.lisekmovie.android.ui.reader
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
+import android.view.ActionMode
 import android.view.GestureDetector
 import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
+import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.lisekmovie.android.R
 import java.io.ByteArrayInputStream
 
 /**
@@ -19,13 +25,17 @@ import java.io.ByteArrayInputStream
  * middle, OK or Menu show the reader's controls.
  */
 @SuppressLint("ViewConstructor", "SetJavaScriptEnabled")
-class BookView(
-    context: Context,
-    javaScript: Boolean,
-) : WebView(context) {
+class BookView(context: Context) : WebView(context) {
     /** Next screen (true) or previous; returns false when there is no next chapter. */
     var onTurn: (forward: Boolean) -> Unit = {}
     var onMenu: () -> Unit = {}
+
+    /** "Highlight" in the menu of selected text; null leaves the menu as it is. */
+    var onHighlight: (() -> Unit)? = null
+
+    /** Text is selected: taps belong to the selection, not to turning pages. */
+    private var selecting = false
+    private var selectionMode: ActionMode? = null
 
     /** Called after the user scrolled (to save the place). */
     var onMoved: () -> Unit = {}
@@ -42,6 +52,7 @@ class BookView(
         object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                 when {
+                    selecting -> Unit
                     e.x < width / 4f -> turn(false)
                     e.x > width * 3 / 4f -> turn(true)
                     else -> onMenu()
@@ -57,7 +68,9 @@ class BookView(
         isFocusableInTouchMode = true
         isVerticalScrollBarEnabled = true
         settings.apply {
-            javaScriptEnabled = javaScript
+            // Only for this app's own scripts (evaluateJavascript): chapters are served with a
+            // Content-Security-Policy that stops scripts of the book.
+            javaScriptEnabled = true
             allowFileAccess = false
             allowContentAccess = false
             blockNetworkLoads = true
@@ -112,6 +125,56 @@ class BookView(
         return super.dispatchKeyEvent(event)
     }
 
+    override fun startActionMode(callback: ActionMode.Callback, type: Int): ActionMode? =
+        super.startActionMode(SelectionMenu(callback), type)?.also { selectionMode = it }
+
+    /** The system's menu of selected text (copy, share...) with "Highlight" added. */
+    private inner class SelectionMenu(private val inner: ActionMode.Callback) : ActionMode.Callback2() {
+        private fun add(menu: Menu) {
+            if (onHighlight != null && menu.findItem(R.id.reader_highlight) == null) {
+                menu.add(Menu.NONE, R.id.reader_highlight, 0, R.string.ebooks_highlight).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            }
+        }
+
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            val shown = inner.onCreateActionMode(mode, menu)
+            if (shown) {
+                selecting = true
+                add(menu)
+            }
+            return shown
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean {
+            val changed = inner.onPrepareActionMode(mode, menu)
+            add(menu)
+            return changed
+        }
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            if (item.itemId != R.id.reader_highlight) return inner.onActionItemClicked(mode, item)
+            onHighlight?.invoke()
+            return true
+        }
+
+        override fun onDestroyActionMode(mode: ActionMode) {
+            // Not at once: the tap that ends the selection must not turn the page.
+            postDelayed({ selecting = false }, 400)
+            selectionMode = null
+            inner.onDestroyActionMode(mode)
+        }
+
+        override fun onGetContentRect(mode: ActionMode, view: View, outRect: Rect) {
+            if (inner is ActionMode.Callback2) inner.onGetContentRect(mode, view, outRect) else super.onGetContentRect(mode, view, outRect)
+        }
+    }
+
+    /** Ends the selection and closes its menu. */
+    fun clearSelection() {
+        selectionMode?.finish()
+        evaluateJavascript("window.getSelection().removeAllRanges()", null)
+    }
+
     private fun clampScroll() {
         val max = (computeVerticalScrollRange() - height).coerceAtLeast(0)
         if (scrollY > max) scrollTo(0, max)
@@ -149,6 +212,9 @@ class BookView(
         /** The made-up host the book's files are served under. */
         const val HOST = "book.lisek"
         const val BASE = "https://$HOST/"
+
+        /** Sent with every chapter: no scripts, plugins or frames from the book. */
+        val CHAPTER_HEADERS = mapOf("Content-Security-Policy" to "script-src 'none'; object-src 'none'; frame-src 'none'")
 
         private fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }

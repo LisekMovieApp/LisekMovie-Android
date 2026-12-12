@@ -59,6 +59,7 @@ import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.Album
 import com.lisekmovie.android.data.Artist
+import com.lisekmovie.android.data.Genre
 import com.lisekmovie.android.data.Library
 import com.lisekmovie.android.data.MusicTab
 import com.lisekmovie.android.data.Playlist
@@ -93,10 +94,13 @@ import kotlinx.coroutines.launch
 data class MusicState(
     val libraries: List<Library> = emptyList(),
     val tab: MusicTab = MusicTab.Albums,
+    /** Only albums and tracks of this genre; null shows all. */
+    val genre: String? = null,
     val query: String = "",
     val albums: List<Album> = emptyList(),
     val artists: List<Artist> = emptyList(),
     val tracks: List<Track> = emptyList(),
+    val genres: List<Genre> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val liked: List<Track> = emptyList(),
     val hasMore: Boolean = true,
@@ -104,7 +108,7 @@ data class MusicState(
     val error: Throwable? = null,
 )
 
-/** One music library: the list of the selected tab, page by page for the server-side lists. */
+/** One music library: the list of the selected tab (tracks page by page). */
 class MusicViewModel(private val app: LisekApp, private val libraryId: String) : ViewModel() {
     private val mutable = MutableStateFlow(MusicState())
     val state: StateFlow<MusicState> get() = mutable
@@ -128,13 +132,19 @@ class MusicViewModel(private val app: LisekApp, private val libraryId: String) :
         restart { it.copy(query = query.trim()) }
     }
 
+    /** Albums and tracks of one genre (null: all), starting with its albums as in the web panel. */
+    fun setGenre(genre: String?) {
+        if (genre == mutable.value.genre) return
+        restart { it.copy(genre = genre, tab = if (genre != null) MusicTab.Albums else it.tab, query = if (genre != null) "" else it.query) }
+    }
+
     fun reload() = restart { it }
 
     private fun restart(change: (MusicState) -> MusicState) {
         job?.cancel()
         mutable.value = change(mutable.value).copy(
             albums = emptyList(), artists = emptyList(), tracks = emptyList(),
-            playlists = emptyList(), liked = emptyList(),
+            genres = emptyList(), playlists = emptyList(), liked = emptyList(),
             hasMore = true, loading = false, error = null,
         )
         loadMore()
@@ -150,9 +160,11 @@ class MusicViewModel(private val app: LisekApp, private val libraryId: String) :
                 // Applied to the state as it is when the answer comes (the library list may
                 // have arrived meanwhile).
                 val apply: (MusicState) -> MusicState = when (s.tab) {
-                    MusicTab.Albums -> app.api.musicAlbums(libraryId, q, PAGE, s.albums.size).let { { st: MusicState -> st.copy(albums = st.albums + it, hasMore = it.size >= PAGE) } }
-                    MusicTab.Artists -> app.api.musicArtists(libraryId, q, PAGE, s.artists.size).let { { st: MusicState -> st.copy(artists = st.artists + it, hasMore = it.size >= PAGE) } }
-                    MusicTab.Tracks -> app.api.musicTracks(libraryId, q, PAGE, s.tracks.size).let { { st: MusicState -> st.copy(tracks = st.tracks + it, hasMore = it.size >= PAGE) } }
+                    MusicTab.Albums -> app.api.musicAlbums(libraryId, q, s.genre).let { { st: MusicState -> st.copy(albums = it, hasMore = false) } }
+                    MusicTab.Artists -> app.api.musicArtists(libraryId, q).let { { st: MusicState -> st.copy(artists = it, hasMore = false) } }
+                    MusicTab.Tracks -> app.api.musicTracks(libraryId, q, s.genre, PAGE, s.tracks.size).let { { st: MusicState -> st.copy(tracks = st.tracks + it, hasMore = it.size >= PAGE) } }
+                    MusicTab.Genres -> app.api.musicGenres(libraryId).filter { it.name.contains(s.query, ignoreCase = true) }
+                        .let { { st: MusicState -> st.copy(genres = it, hasMore = false) } }
                     // Playlists and liked tracks belong to the account: one list, filtered here.
                     MusicTab.Playlists -> app.api.playlists().filter { it.name.contains(s.query, ignoreCase = true) }
                         .let { { st: MusicState -> st.copy(playlists = it, hasMore = false) } }
@@ -221,6 +233,16 @@ fun MusicLibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MusicTab.entries) { tab -> ChoiceChip(stringResource(tab.label), tab == state.tab, { vm.setTab(tab) }) }
                     }
+                    val genre = state.genre
+                    if (genre != null && (state.tab == MusicTab.Albums || state.tab == MusicTab.Tracks)) {
+                        LisekButton(
+                            stringResource(R.string.music_genre_clear, genre),
+                            onClick = { vm.setGenre(null) },
+                            primary = false,
+                            icon = R.drawable.ic_close,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
                     LisekTextField(
                         value = filter,
                         onValueChange = { filter = it },
@@ -239,6 +261,12 @@ fun MusicLibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
                 MusicTab.Artists -> itemsIndexed(state.artists, key = { _, a -> "ar-" + a.id }) { _, artist ->
                     ArtistCard(app, artist, { nav.artist(artist.id) })
                 }
+                MusicTab.Genres -> itemsIndexed(state.genres, key = { _, g -> "ge-" + g.name }) { _, genre ->
+                    GenreCard(genre) {
+                        filter = ""
+                        vm.setGenre(genre.name)
+                    }
+                }
                 MusicTab.Playlists -> itemsIndexed(state.playlists, key = { _, p -> "pl-" + p.id }) { _, playlist ->
                     PlaylistCard(playlist, { nav.playlist(playlist.id) })
                 }
@@ -249,7 +277,7 @@ fun MusicLibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
             if (error != null) {
                 fullLine { ErrorState(stringResource(errorMessage(error)), vm::loadMore, Modifier.height(200.dp)) }
             } else if (!state.loading && state.isEmptyTab()) {
-                fullLine { Text(stringResource(if (state.query.isNotEmpty()) R.string.list_empty else R.string.music_empty), color = Tokens.TextMuted, modifier = Modifier.padding(24.dp)) }
+                fullLine { Text(stringResource(if (state.query.isNotEmpty()) R.string.list_empty else if (state.tab == MusicTab.Genres) R.string.music_no_genres else R.string.music_empty), color = Tokens.TextMuted, modifier = Modifier.padding(24.dp)) }
             }
         }
     }
@@ -259,6 +287,7 @@ private fun MusicState.isEmptyTab() = when (tab) {
     MusicTab.Albums -> albums.isEmpty()
     MusicTab.Artists -> artists.isEmpty()
     MusicTab.Tracks -> tracks.isEmpty()
+    MusicTab.Genres -> genres.isEmpty()
     MusicTab.Playlists -> playlists.isEmpty()
     MusicTab.Liked -> liked.isEmpty()
 }
@@ -268,6 +297,7 @@ private val MusicTab.label: Int
         MusicTab.Albums -> R.string.music_albums
         MusicTab.Artists -> R.string.music_artists
         MusicTab.Tracks -> R.string.music_tracks
+        MusicTab.Genres -> R.string.music_genres
         MusicTab.Playlists -> R.string.music_playlists
         MusicTab.Liked -> R.string.music_liked
     }
@@ -320,6 +350,14 @@ private fun ArtistCard(app: LisekApp, artist: Artist, onClick: () -> Unit) {
         )
         Text(artist.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Tokens.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(stringResource(R.string.music_album_count, artist.albumCount), style = MaterialTheme.typography.bodySmall, color = Tokens.TextSubtle, maxLines = 1)
+    }
+}
+
+@Composable
+private fun GenreCard(genre: Genre, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().focusCard(onClick).background(Tokens.Surface).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(genre.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Tokens.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stringResource(R.string.music_album_count, genre.albumCount), style = MaterialTheme.typography.bodySmall, color = Tokens.TextSubtle, maxLines = 1)
     }
 }
 

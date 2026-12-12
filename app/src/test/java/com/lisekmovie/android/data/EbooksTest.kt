@@ -12,6 +12,8 @@ class EbooksTest {
     fun locatorsMatchDesktopAndWeb() {
         assertEquals("epubcfi(/6/2!/4)", Locator.epub(0))
         assertEquals("epubcfi(/6/4!/4)", Locator.epub(1))
+        assertEquals("/6/4", Locator.epubBase(1))
+        assertEquals(1, Locator.spineIndex("epubcfi(${Locator.epubBase(1)}!/4,/12/1:6,/14/1:66)"))
         assertEquals(6, Locator.spineIndex("epubcfi(/6/14[ch05]!/4/2/1:0)"))
         assertEquals(1, Locator.spineIndex(Locator.epub(1)))
         assertNull(Locator.spineIndex("epubcfi(/4/2!/4)"))

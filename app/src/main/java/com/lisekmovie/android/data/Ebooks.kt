@@ -101,6 +101,7 @@ data class EbookDetail(
     val book: Ebook = Ebook(),
     val files: List<EbookFile> = emptyList(),
     val progress: EbookProgress? = null,
+    val annotations: List<EbookAnnotation> = emptyList(),
 ) {
     /** The file to open: the last one read, the chosen default, else the first readable one. */
     fun preferredFile(): EbookFile? =
@@ -108,6 +109,34 @@ data class EbookDetail(
             ?: files.firstOrNull { it.id == book.defaultFileId }
             ?: files.firstOrNull { it.kind != ReaderKind.External }
             ?: files.firstOrNull()
+}
+
+/** A bookmark, highlight or note of this account in a book. */
+@Serializable
+data class EbookAnnotation(
+    val id: String = "",
+    /** `bookmark`, `highlight` or `note`. */
+    val kind: String = "",
+    val locator: String = "",
+    val quote: String? = null,
+    val note: String? = null,
+    /** `yellow`, `green`, `blue` or `pink`. */
+    val color: String? = null,
+)
+
+/** `POST /api/ebooks/books/{id}/annotations`. */
+@Serializable
+data class AnnotationRequest(
+    val kind: String,
+    val locator: String,
+    val quote: String? = null,
+    val note: String? = null,
+    val color: String? = null,
+) {
+    companion object {
+        /** Longest quote and note the server takes. */
+        const val MAX_TEXT = 4000
+    }
 }
 
 @Serializable
@@ -132,7 +161,10 @@ enum class EbookSort(val value: String) { Title("title"), Author("author"), Seri
 
 object Locator {
     /** The CFI saved for the start of spine item [index] (0-based). */
-    fun epub(index: Int): String = "epubcfi(/6/${(index + 1) * 2}!/4)"
+    fun epub(index: Int): String = "epubcfi(${epubBase(index)}!/4)"
+
+    /** The steps of spine item [index] in a CFI. */
+    fun epubBase(index: Int): String = "/6/${(index + 1) * 2}"
 
     /** The spine item of a CFI such as `epubcfi(/6/14[ch05]!/4/2/1:0)`. */
     fun spineIndex(cfi: String): Int? {
@@ -286,7 +318,10 @@ class EpubBook(file: File) : AutoCloseable {
         return spine.indexOfLast { it.spineIndex <= step }.coerceAtLeast(0)
     }
 
-    fun locator(section: Int): String = Locator.epub(spine.getOrNull(section)?.spineIndex ?: section)
+    /** The place of a section in the spine as CFIs count it. */
+    fun spineIndex(section: Int): Int = spine.getOrNull(section)?.spineIndex ?: section
+
+    fun locator(section: Int): String = Locator.epub(spineIndex(section))
 
     /** The section of a path inside the book (a link followed in a chapter). */
     fun sectionOf(path: String): Int? = spine.indexOfFirst { it.path == path }.takeIf { it >= 0 }

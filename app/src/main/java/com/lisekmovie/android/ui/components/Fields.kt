@@ -33,9 +33,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
@@ -172,9 +174,15 @@ fun LisekTextField(
                 else -> false
             }
         }
+    // Text that did not come from the field itself (the keys above, a value set by the caller)
+    // puts the cursor at its end: left where it was, the next letters would land before that text.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = if (field.text == value) field else TextFieldValue(value, TextRange(value.length)),
+        onValueChange = {
+            field = it
+            if (it.text != value) onValueChange(it.text)
+        },
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it, color = Tokens.TextSubtle) } },
         singleLine = true,

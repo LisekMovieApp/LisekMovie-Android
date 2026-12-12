@@ -26,6 +26,7 @@ import com.lisekmovie.android.data.PlaybackStore
 import com.lisekmovie.android.data.ServerEntry
 import com.lisekmovie.android.data.ServerStore
 import com.lisekmovie.android.data.Session
+import com.lisekmovie.android.data.User
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,6 +79,10 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     }
 
     private val sessionState = MutableStateFlow<Session?>(null)
+    private val accountState = MutableStateFlow<User?>(null)
+
+    /** The signed-in account as the server has it (picture, administrator), once it is loaded. */
+    val account: StateFlow<User?> get() = accountState
     private val serversState = MutableStateFlow<List<ServerEntry>>(emptyList())
 
     /** The signed-in session, or null: the UI shows the server list. */
@@ -125,14 +130,30 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     fun open(server: ServerEntry): Boolean {
         val base = server.baseUrl ?: return false
         val token = store.token(server.id) ?: return false
+        accountState.value = null
         sessionState.value = Session(server, base, token, server.username.orEmpty())
         touch(server)
-        // The account's language may have been changed in the web panel since the last visit.
-        appScope.launch { runCatching { api.me() }.onSuccess { applyLanguage(it.uiLanguage) } }
         // Downloads of this server go on, and positions watched offline go back to it.
         offline.resumeWaiting()
         offline.syncSoon()
+        // The account's language may have been changed in the web panel since the last visit.
+        appScope.launch { runCatching { refreshAccount()?.let { applyLanguage(it.uiLanguage) } } }
         return true
+    }
+
+    /** Loads the account again; null when the session changed meanwhile. */
+    suspend fun refreshAccount(): User? {
+        val server = sessionState.value?.server?.id
+        val me = api.me()
+        if (sessionState.value?.server?.id != server) return null
+        accountState.value = me
+        return me
+    }
+
+    /** Sets the account's picture (a JPEG), or removes it (null). */
+    suspend fun setAvatar(image: ByteArray?) {
+        if (image == null) api.deleteAvatar() else api.uploadAvatar(image, "image/jpeg")
+        refreshAccount()
     }
 
     fun signedIn(server: ServerEntry, token: String, username: String, language: String?) {

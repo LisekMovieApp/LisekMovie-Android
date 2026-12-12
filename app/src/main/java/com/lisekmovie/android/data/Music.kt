@@ -91,6 +91,14 @@ data class ArtistDetail(
     @SerialName("top_tracks") val topTracks: List<Track> = emptyList(),
 )
 
+/** A genre from the tracks' tags (`GenreRow`). */
+@Serializable
+data class Genre(
+    val name: String = "",
+    @SerialName("album_count") val albumCount: Int = 0,
+    @SerialName("track_count") val trackCount: Int = 0,
+)
+
 /** `GET /api/music/playlists` entry. */
 @Serializable
 data class Playlist(
@@ -174,7 +182,7 @@ data class Heartbeat(
 )
 
 /** Lists of a music library. */
-enum class MusicTab { Albums, Artists, Tracks, Playlists, Liked }
+enum class MusicTab { Albums, Artists, Tracks, Genres, Playlists, Liked }
 
 /** `3:25` or `1:02:03`. */
 fun formatDuration(seconds: Double?): String {

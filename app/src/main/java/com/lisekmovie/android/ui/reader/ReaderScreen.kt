@@ -68,6 +68,7 @@ import com.lisekmovie.android.ui.components.IconAction
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.Loading
 import com.lisekmovie.android.ui.errorMessage
+import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -232,23 +233,29 @@ private fun TextReader(app: LisekApp, detail: EbookDetail, file: EbookFile, doc:
     var look by remember { mutableStateOf(ReaderLook.load(context)) }
     var menu by remember { mutableStateOf(false) }
     var contents by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf(false) }
+    var marks by remember { mutableStateOf(detail.annotations) }
+    var highlighting by remember { mutableStateOf<TextPlace?>(null) }
     var section by remember { mutableIntStateOf(0) }
     var fraction by remember { mutableFloatStateOf(0f) }
     val saver = remember { PlaceSaver(app, detail.book.id, file.id) }
     val epub = (doc as? TextDoc.Epub)?.book
-    val view = remember { BookView(context, javaScript = epub == null) }
+    val view = remember { BookView(context) }
+    val pageMarks = remember { if (epub != null) PageMarks(view, context) else null }
     val menuFocus = remember { FocusRequester() }
 
     // Where to go once a chapter is loaded: a place in it, or an anchor (null: leave as is).
     var pendingInside by remember { mutableStateOf<Float?>(null) }
     var pendingAnchor by remember { mutableStateOf<String?>(null) }
+    var pendingCfi by remember { mutableStateOf<String?>(null) }
     var ready by remember { mutableStateOf(false) }
 
-    fun load(target: Int, inside: Float?, anchor: String? = null) {
+    fun load(target: Int, inside: Float?, anchor: String? = null, cfi: String? = null) {
         ready = false
         section = target.coerceIn(0, doc.sections - 1)
         pendingInside = inside
         pendingAnchor = anchor
+        pendingCfi = cfi
         if (epub != null) {
             view.loadUrl(BookView.BASE + epub.spine[section].path + (anchor?.let { "#$it" } ?: ""))
         } else {
@@ -271,7 +278,8 @@ private fun TextReader(app: LisekApp, detail: EbookDetail, file: EbookFile, doc:
             val bytes = runCatching { book.entry(path) }.getOrNull() ?: return@serve null
             val mime = EpubBook.mime(path)
             val body = if (mime.contains("html")) styled(bytes, look) else bytes
-            WebResourceResponse(mime, if (mime.startsWith("text") || mime.contains("xml")) "utf-8" else null, ByteArrayInputStream(body))
+            val encoding = if (mime.startsWith("text") || mime.contains("xml")) "utf-8" else null
+            WebResourceResponse(mime, encoding, 200, "OK", BookView.CHAPTER_HEADERS, ByteArrayInputStream(body))
         }
         view.onLink = { url ->
             val path = url.toUri().path.orEmpty().trimStart('/')
@@ -280,12 +288,17 @@ private fun TextReader(app: LisekApp, detail: EbookDetail, file: EbookFile, doc:
                 section = s
                 pendingInside = null
                 pendingAnchor = null
+                pendingCfi = null
             }
         }
         view.onLoaded = {
             val inside = pendingInside
             val anchor = pendingAnchor
-            if (anchor != null && epub == null) {
+            val cfi = pendingCfi
+            pageMarks?.install(marks)
+            if (cfi != null) {
+                pageMarks?.go(cfi)
+            } else if (anchor != null && epub == null) {
                 view.evaluateJavascript("var e=document.getElementById('$anchor');if(e)e.scrollIntoView();", null)
             } else if (inside != null) {
                 view.scrollToInside(inside)
@@ -297,6 +310,9 @@ private fun TextReader(app: LisekApp, detail: EbookDetail, file: EbookFile, doc:
         }
         view.onMoved = { place() }
         view.onMenu = { menu = !menu }
+        if (epub != null && pageMarks != null) {
+            view.onHighlight = { pageMarks.selection(Locator.epubBase(epub.spineIndex(section))) { highlighting = it } }
+        }
         view.onTurn = { forward ->
             if (forward && section < doc.sections - 1) load(section + 1, 0f)
             else if (!forward && section > 0) load(section - 1, 1f)
@@ -333,16 +349,30 @@ private fun TextReader(app: LisekApp, detail: EbookDetail, file: EbookFile, doc:
         load(section, inside)
     }
 
-    LaunchedEffect(menu, contents) {
-        if (menu || contents) runCatching { delay(100); menuFocus.requestFocus() } else view.requestFocus()
+    LaunchedEffect(marks) { if (ready) pageMarks?.show(marks) }
+
+    /** The place on the screen, for a bookmark. */
+    fun here(onResult: (TextPlace?) -> Unit) {
+        val start = TextPlace(doc.locator(section, view.inside()), "${(fraction * 100).toInt()}%")
+        if (epub == null || pageMarks == null) onResult(start)
+        else pageMarks.here(Locator.epubBase(epub.spineIndex(section))) { onResult(it ?: start) }
     }
-    BackHandler(enabled = menu || contents) {
-        if (contents) contents = false else menu = false
+
+    LaunchedEffect(menu, contents, notes) {
+        if (menu || contents || notes) runCatching { delay(100); menuFocus.requestFocus() } else view.requestFocus()
+    }
+    BackHandler(enabled = menu || contents || notes) {
+        if (contents || notes) {
+            contents = false
+            notes = false
+        } else {
+            menu = false
+        }
     }
 
     Box(Modifier.fillMaxSize().background(Color(look.theme.colors.first.toColorInt()))) {
         AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
-        if (menu && !contents) {
+        if (menu && !contents && !notes) {
             ReaderBar(
                 title = detail.book.title,
                 status = "${(fraction * 100).toInt()}%",
@@ -350,6 +380,7 @@ private fun TextReader(app: LisekApp, detail: EbookDetail, file: EbookFile, doc:
                 firstFocus = menuFocus,
             ) {
                 if (doc.toc.isNotEmpty()) IconAction(R.drawable.ic_queue, stringResource(R.string.ebooks_contents), { contents = true })
+                IconAction(R.drawable.ic_bookmark, stringResource(R.string.ebooks_annotations), { notes = true })
                 LisekButton("A−", { restyle(look.copy(fontSize = (look.fontSize - 10).coerceAtLeast(ReaderLook.MIN_SIZE))) }, primary = false)
                 LisekButton("A+", { restyle(look.copy(fontSize = (look.fontSize + 10).coerceAtMost(ReaderLook.MAX_SIZE))) }, primary = false)
                 LisekButton(
@@ -378,6 +409,37 @@ private fun TextReader(app: LisekApp, detail: EbookDetail, file: EbookFile, doc:
                 if (epub != null) load(entry.section, if (entry.anchor == null) 0f else null, entry.anchor)
                 else view.evaluateJavascript("var e=document.getElementById('${entry.anchor}');if(e)e.scrollIntoView();", null)
             }
+        }
+        if (notes) {
+            NotesPanel(
+                app,
+                detail.book.id,
+                marks,
+                { marks = it },
+                // Text cannot be selected with a remote.
+                hint = if (epub != null && !LocalDimens.current.isTv) stringResource(R.string.ebooks_highlight_hint) else null,
+                focus = menuFocus,
+                place = ::here,
+                canOpen = { if (epub != null) epub.sectionOfCfi(it.locator) != null else Locator.parsePos(it.locator) != null },
+            ) { mark ->
+                notes = false
+                menu = false
+                if (epub != null) load(epub.sectionOfCfi(mark.locator) ?: section, null, cfi = mark.locator)
+                else load(0, Locator.parsePos(mark.locator))
+            }
+        }
+        highlighting?.let { place ->
+            HighlightDialog(
+                app,
+                detail.book.id,
+                place,
+                onSaved = {
+                    marks = marks + it
+                    highlighting = null
+                    view.clearSelection()
+                },
+                onDismiss = { highlighting = null },
+            )
         }
     }
 }
@@ -432,6 +494,8 @@ private fun ComicReader(app: LisekApp, detail: EbookDetail, file: EbookFile, inf
         )
     }
     var menu by remember { mutableStateOf(false) }
+    var notes by remember { mutableStateOf(false) }
+    var marks by remember { mutableStateOf(detail.annotations) }
     val focus = remember { FocusRequester() }
     val menuFocus = remember { FocusRequester() }
 
@@ -449,9 +513,9 @@ private fun ComicReader(app: LisekApp, detail: EbookDetail, file: EbookFile, inf
             app.api.absolute(file.pagePath(p))?.let { SingletonImageLoader.get(context).enqueue(ImageRequest.Builder(context).data(it).build()) }
         }
     }
-    LaunchedEffect(menu) { if (menu) runCatching { delay(100); menuFocus.requestFocus() } else runCatching { focus.requestFocus() } }
+    LaunchedEffect(menu, notes) { if (menu) runCatching { delay(100); menuFocus.requestFocus() } else runCatching { focus.requestFocus() } }
     DisposableEffect(Unit) { onDispose { saver.leave() } }
-    BackHandler(enabled = menu) { menu = false }
+    BackHandler(enabled = menu) { if (notes) notes = false else menu = false }
 
     Box(
         Modifier
@@ -484,8 +548,25 @@ private fun ComicReader(app: LisekApp, detail: EbookDetail, file: EbookFile, inf
             contentScale = ContentScale.Fit,
             modifier = Modifier.fillMaxSize(),
         )
-        if (menu) {
+        if (notes) {
+            val label = stringResource(R.string.ebooks_page, page + 1, pages)
+            NotesPanel(
+                app,
+                detail.book.id,
+                marks,
+                { marks = it },
+                hint = null,
+                focus = menuFocus,
+                place = { it(TextPlace(Locator.page(page), label)) },
+                canOpen = { Locator.parsePage(it.locator) != null },
+            ) { mark ->
+                notes = false
+                menu = false
+                Locator.parsePage(mark.locator)?.let(::go)
+            }
+        } else if (menu) {
             ReaderBar(detail.book.title, stringResource(R.string.ebooks_page, page + 1, pages), onClose, menuFocus) {
+                IconAction(R.drawable.ic_bookmark, stringResource(R.string.ebooks_annotations), { notes = true })
                 LisekButton(stringResource(R.string.ebooks_first_page), { go(0) }, primary = false, enabled = page > 0)
                 LisekButton(stringResource(R.string.ebooks_prev_page), { go(page - 1) }, primary = false, enabled = page > 0)
                 LisekButton(stringResource(R.string.ebooks_next_page), { go(page + 1) }, primary = false, enabled = page < pages - 1)

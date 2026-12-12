@@ -29,7 +29,13 @@ data class User(
     @SerialName("is_admin") val isAdmin: Boolean = false,
     @SerialName("must_change_password") val mustChangePassword: Boolean = false,
     @SerialName("ui_language") val uiLanguage: String = "",
+    /** `/api/users/{id}/avatar?v=...`, or null without a picture (only `GET /api/auth/me` has it). */
+    @SerialName("avatar_url") val avatarUrl: String? = null,
 )
+
+/** Answer of `POST /api/users/me/avatar`. */
+@Serializable
+internal data class AvatarResponse(@SerialName("avatar_url") val avatarUrl: String? = null)
 
 @Serializable
 data class LoginRequest(

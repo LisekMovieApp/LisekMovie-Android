@@ -119,6 +119,14 @@ class ApiClient(
         send("PUT", "api/ebooks/books/${seg(bookId)}/progress", JsonElement.serializer().nullable, encode(progress))
     }
 
+    /** Adds a bookmark, highlight or note to a book; returns it with its id. */
+    suspend fun addAnnotation(bookId: String, annotation: AnnotationRequest): EbookAnnotation =
+        send("POST", "api/ebooks/books/${seg(bookId)}/annotations", EbookAnnotation.serializer(), encode(annotation))
+
+    suspend fun deleteAnnotation(id: String) {
+        send("DELETE", "api/ebooks/annotations/${seg(id)}", JsonElement.serializer().nullable, null)
+    }
+
     /** A server file as text (a book's cleaned HTML or its text). */
     suspend fun text(path: String): String = raw(path) { it.body?.string().orEmpty() }
 
@@ -177,6 +185,14 @@ class ApiClient(
     /** `PUT /api/users/me/language`: the account's interface language (`pl` or `en`). */
     suspend fun setLanguage(language: String): User =
         send("PUT", "api/users/me/language", serializer(), encode(LanguageRequest(language)))
+
+    /** Uploads the account's picture (JPEG, PNG, WebP or GIF, up to 10 MB); returns its new path. */
+    suspend fun uploadAvatar(image: ByteArray, mime: String): String? =
+        send("POST", "api/users/me/avatar", AvatarResponse.serializer(), image.toRequestBody(mime.toMediaType())).avatarUrl
+
+    suspend fun deleteAvatar() {
+        send("DELETE", "api/users/me/avatar", JsonElement.serializer().nullable, null)
+    }
 
     /**
      * `POST /api/auth/password`. The server ends the old session and answers with a new one.
@@ -311,19 +327,27 @@ class ApiClient(
 
     // ---- music (desktop lisek-core client.rs) ------------------------------------
 
-    /** `GET /api/music/{library}/albums|artists|tracks` with a title filter and paging. */
-    suspend fun musicAlbums(libraryId: String, query: String?, limit: Int, offset: Int): List<Album> =
-        get(musicList(libraryId, "albums", query, limit, offset))
+    /** Albums of a library. The server has no paging here: one list, up to its limit of 2000. */
+    suspend fun musicAlbums(libraryId: String, query: String?, genre: String?): List<Album> =
+        get(musicList(libraryId, "albums", query, genre, "limit=2000"))
 
-    suspend fun musicArtists(libraryId: String, query: String?, limit: Int, offset: Int): List<Artist> =
-        get(musicList(libraryId, "artists", query, limit, offset))
+    /** Every artist of a library (the server ignores limit and offset). */
+    suspend fun musicArtists(libraryId: String, query: String?): List<Artist> =
+        get(musicList(libraryId, "artists", query, null, null))
 
-    suspend fun musicTracks(libraryId: String, query: String?, limit: Int, offset: Int): List<Track> =
-        get(musicList(libraryId, "tracks", query, limit, offset))
+    /** One page of tracks. */
+    suspend fun musicTracks(libraryId: String, query: String?, genre: String?, limit: Int, offset: Int): List<Track> =
+        get(musicList(libraryId, "tracks", query, genre, "limit=$limit&offset=$offset"))
 
-    private fun musicList(libraryId: String, kind: String, query: String?, limit: Int, offset: Int): String {
-        val q = query?.trim()?.takeIf { it.isNotEmpty() }?.let { "&q=${param(it)}" }.orEmpty()
-        return "api/music/${seg(libraryId)}/$kind?limit=$limit&offset=$offset$q"
+    suspend fun musicGenres(libraryId: String): List<Genre> = get("api/music/${seg(libraryId)}/genres")
+
+    private fun musicList(libraryId: String, kind: String, query: String?, genre: String?, paging: String?): String {
+        val params = listOfNotNull(
+            paging,
+            query?.trim()?.takeIf { it.isNotEmpty() }?.let { "q=${param(it)}" },
+            genre?.let { "genre=${param(it)}" },
+        ).joinToString("&")
+        return "api/music/${seg(libraryId)}/$kind" + if (params.isEmpty()) "" else "?$params"
     }
 
     suspend fun album(id: String): AlbumDetail = get("api/music/albums/${seg(id)}")

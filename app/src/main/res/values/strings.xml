@@ -358,4 +358,26 @@
     <string name="downloads_watched">Watched</string>
     <string name="downloads_not_synced">Progress not sent yet</string>
     <string name="offline_play_failed">This file cannot be played on this device</string>
+    <string name="music_genres">Genres</string>
+    <string name="music_no_genres">The tracks have no genre tags.</string>
+    <string name="music_genre_clear">Genre: %s</string>
+    <string name="avatar_change">Change picture</string>
+    <string name="avatar_remove">Remove picture</string>
+    <string name="avatar_too_large">The picture is too large (max 10 MB).</string>
+    <string name="avatar_invalid">This file is not a supported picture.</string>
+    <string name="admin_panel">Admin panel</string>
+    <string name="ebooks_annotations">Bookmarks and notes</string>
+    <string name="ebooks_add_bookmark">Add bookmark</string>
+    <string name="ebooks_no_annotations">No bookmarks or notes.</string>
+    <string name="ebooks_delete_annotation">Delete</string>
+    <string name="ebooks_note_optional">Note (optional)</string>
+    <string name="ebooks_highlight">Highlight</string>
+    <string name="ebooks_highlight_hint">Select text in the book to add a highlight or a note.</string>
+    <string name="ebooks_kind_bookmark">Bookmark</string>
+    <string name="ebooks_kind_highlight">Highlight</string>
+    <string name="ebooks_kind_note">Note</string>
+    <string name="ebooks_color_yellow">Yellow</string>
+    <string name="ebooks_color_green">Green</string>
+    <string name="ebooks_color_blue">Blue</string>
+    <string name="ebooks_color_pink">Pink</string>
 </resources>

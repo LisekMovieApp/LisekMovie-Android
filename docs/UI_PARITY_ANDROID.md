@@ -17,13 +17,13 @@ Screens, endpoints and status in 0.2.0. Web routes and components: LisekMovie-De
 | Collection | `/api/collections/{id}` | done: poster grid, backdrop |
 | Live TV | `/api/livetv/*` | done: channels, programme guide, channel player |
 | Settings / about | GitHub Releases API | done: playback settings, account (interface language, password change), update switches, version, "Check for updates" (see README, "In-app updates") |
-| Music | `/api/music/*` | done: library, album / artist / playlist pages, liked tracks, player with queue, shuffle, repeat, lyrics, background playback, mini player |
+| Music | `/api/music/*` | done: library with genres, album / artist / playlist pages, liked tracks, player with queue, shuffle, repeat, lyrics, background playback, mini player |
 | Audiobooks | `/api/audiobooks/*` | done: grid with filters, chapters, bookmarks, speed, skips, background playback, progress |
-| E-books and comics | `/api/ebooks/*` | done: library, book page, EPUB / FB2 / HTML / text reader, comics, saved place; PDF and others in the system viewer |
-| Profile | `/api/auth/me`, `PUT /api/users/me/language`, `POST /api/auth/password`, avatar | done: interface language, password change. Avatar: later |
+| E-books and comics | `/api/ebooks/*` | done: library, book page, EPUB / FB2 / HTML / text reader, comics, saved place, bookmarks, notes and EPUB highlights (a TV remote cannot select text, so TV shows highlights but does not add them); PDF and others in the system viewer |
+| Profile | `/api/auth/me`, `PUT /api/users/me/language`, `POST /api/auth/password`, `/api/users/me/avatar` | done: interface language, password change, picture (changed on phones only) |
 | Watch together | `/api/syncplay/*` | later (also later on desktop) |
 | Concerts | `/api/concerts/*` | later (also later on desktop) |
-| Admin | | out of scope |
+| Admin | | link to the web admin panel for administrators (phones); the panel itself is out of scope |
 
 ## Android-only ideas (later)
 

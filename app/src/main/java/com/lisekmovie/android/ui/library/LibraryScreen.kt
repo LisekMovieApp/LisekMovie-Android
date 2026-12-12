@@ -167,7 +167,8 @@ class LibraryViewModel(private val app: LisekApp, private val libraryId: String)
                 val now = mutable.value
                 mutable.value = now.copy(
                     library = page.library.takeIf { it.id.isNotEmpty() } ?: now.library,
-                    items = now.items + page.items,
+                    // A title added or removed meanwhile shifts the pages: no item twice (grid keys must be unique).
+                    items = (now.items + page.items).distinctBy { it.id },
                     page = s.page + 1,
                     hasMore = page.hasMore && page.items.isNotEmpty(),
                     loading = false,

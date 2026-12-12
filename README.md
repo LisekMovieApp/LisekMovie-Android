@@ -60,14 +60,14 @@ After that the app updates itself (see "In-app updates").
 - Movie / series page: backdrop, poster, facts, play / resume / start over, stream picker
   (version, audio, subtitles), seasons and episodes, scenes, cast, collection, watched and
   favourite toggles.
-- Music: albums, artists, tracks, playlists, liked tracks; background playback with a media
+- Music: albums, artists, tracks, genres, playlists, liked tracks; background playback with a media
   notification (Media3 MediaSessionService), queue, shuffle, repeat, likes, playlists, lyrics,
   mini player.
 - Audiobooks: chapters, bookmarks, -15/+30 s, speed 0.75–2.5x, background playback, progress
   saved on the server.
 - E-books and comics: EPUB, FB2, HTML and text reader (contents, themes, font size), comic
-  pages, place saved with the same locators as desktop and web; PDF and others open in the
-  system viewer.
+  pages, bookmarks with notes, coloured highlights in EPUB, place and notes saved with the same
+  locators as the web reader; PDF and others open in the system viewer.
 - Search, My list, person pages, collections, live TV with the programme guide.
 - Player (Media3 ExoPlayer): direct play with seeking, HLS when the server transcodes,
   quality, external subtitles (WebVTT) plus embedded audio/subtitle tracks from the player's
@@ -75,7 +75,8 @@ After that the app updates itself (see "In-app updates").
   next-episode countdown, seek-bar thumbnails (trickplay), Picture-in-Picture on phones,
   remote and media keys.
 - Settings: playback (audio and subtitle languages, subtitle mode, size and background,
-  quality, autoplay), account (interface language, password change), update check and
+  quality, autoplay), account (picture, interface language, password change, link to the
+  admin panel for administrators), update check and
   download (see "In-app updates"), app version.
 - Search with voice input (microphone button, system search, the TV remote's voice key).
 - Self-signed HTTPS servers: trust on first use with the SHA-256 fingerprint, pinned per
@@ -90,7 +91,7 @@ After that the app updates itself (see "In-app updates").
   element, overscan-safe margins, "Play Next" entries for what you are watching and a
   "LisekMovie: Top 10" home screen channel.
 
-Not yet: avatar upload, watch together, concerts, Quick Connect, Chromecast. See
+Not yet: watch together, concerts, Quick Connect, Chromecast. See
 `docs/UI_PARITY_ANDROID.md`.
 
 ## Build

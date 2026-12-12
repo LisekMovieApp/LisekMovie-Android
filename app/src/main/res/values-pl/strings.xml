@@ -355,4 +355,26 @@
     <string name="downloads_watched">Obejrzane</string>
     <string name="downloads_not_synced">Postęp jeszcze niewysłany</string>
     <string name="offline_play_failed">Tego pliku nie da się odtworzyć na tym urządzeniu</string>
+    <string name="music_genres">Gatunki</string>
+    <string name="music_no_genres">Utwory nie mają gatunków w tagach.</string>
+    <string name="music_genre_clear">Gatunek: %s</string>
+    <string name="avatar_change">Zmień zdjęcie</string>
+    <string name="avatar_remove">Usuń zdjęcie</string>
+    <string name="avatar_too_large">Obraz jest za duży (maks. 10 MB).</string>
+    <string name="avatar_invalid">Ten plik nie jest obsługiwanym obrazem.</string>
+    <string name="admin_panel">Panel admina</string>
+    <string name="ebooks_annotations">Zakładki i notatki</string>
+    <string name="ebooks_add_bookmark">Dodaj zakładkę</string>
+    <string name="ebooks_no_annotations">Brak zakładek i notatek.</string>
+    <string name="ebooks_delete_annotation">Usuń</string>
+    <string name="ebooks_note_optional">Notatka (opcjonalnie)</string>
+    <string name="ebooks_highlight">Zaznacz</string>
+    <string name="ebooks_highlight_hint">Zaznacz tekst w książce, aby dodać zaznaczenie lub notatkę.</string>
+    <string name="ebooks_kind_bookmark">Zakładka</string>
+    <string name="ebooks_kind_highlight">Zaznaczenie</string>
+    <string name="ebooks_kind_note">Notatka</string>
+    <string name="ebooks_color_yellow">Żółty</string>
+    <string name="ebooks_color_green">Zielony</string>
+    <string name="ebooks_color_blue">Niebieski</string>
+    <string name="ebooks_color_pink">Różowy</string>
 </resources>

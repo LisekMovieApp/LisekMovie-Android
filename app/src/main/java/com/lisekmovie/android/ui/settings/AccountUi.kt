@@ -130,11 +130,7 @@ fun AccountSection(app: LisekApp, firstModifier: Modifier = Modifier) {
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsSection(stringResource(R.string.settings_account))
-        Text(
-            stringResource(R.string.account_signed_in, signedIn.username, signedIn.server.name),
-            style = MaterialTheme.typography.bodyLarge,
-            color = Tokens.TextPrimary,
-        )
+        AccountHeader(app, signedIn)
         SettingLabel(stringResource(R.string.settings_ui_language))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("pl" to "Polski", "en" to "English").forEach { (code, name) ->
