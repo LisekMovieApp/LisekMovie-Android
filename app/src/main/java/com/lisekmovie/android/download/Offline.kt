@@ -105,6 +105,31 @@ class Offline(private val app: LisekApp) {
      */
     suspend fun sync() = syncLock.withLock {
         val server = app.session.value?.server?.id ?: return@withLock
+        if (!pushPositions(server)) return@withLock
+        // Watched elsewhere (online, another device): offline play starts from the newer place.
+        val mine = store.all.value.filter { it.serverId == server && !it.pendingSync }
+        if (mine.isEmpty()) return@withLock
+        val states = try {
+            app.api.watchList().associateBy { it.id }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return@withLock
+        }
+        for (d in mine) {
+            val state = states[d.itemId] ?: continue
+            store.update(d.itemId, d.serverId) {
+                if (it.pendingSync) it else it.copy(
+                    positionSeconds = state.positionSeconds,
+                    durationSeconds = state.durationSeconds?.takeIf { s -> s > 0 } ?: it.durationSeconds,
+                    watched = state.watched,
+                )
+            }
+        }
+    }
+
+    /** Sends unsent offline positions; false when the server could not be reached. */
+    private suspend fun pushPositions(server: String): Boolean {
         for (d in store.all.value.filter { it.pendingSync && it.serverId == server }) {
             try {
                 if (d.watched) {
@@ -129,12 +154,13 @@ class Offline(private val app: LisekApp) {
                 throw e
             } catch (e: ApiException) {
                 // Not reachable or signed out: try again later. Gone from the server: nothing to send.
-                if (e.status == 0 || e.status == 401) return@withLock
+                if (e.status == 0 || e.status == 401) return false
                 if (e.status == 404 || e.status == 403) store.update(d.itemId, d.serverId) { it.copy(pendingSync = false) }
             } catch (e: Exception) {
-                return@withLock
+                return false
             }
         }
+        return true
     }
 
     companion object {

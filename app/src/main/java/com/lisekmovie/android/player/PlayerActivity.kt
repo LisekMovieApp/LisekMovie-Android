@@ -528,6 +528,11 @@ class PlayerActivity : ComponentActivity() {
     private fun release() {
         if (finished) return
         finished = true
+        // A download of this video starts offline play from the place reached here.
+        app.appScope.launch {
+            delay(3000)
+            app.offline.sync()
+        }
         heartbeat?.cancel()
         // Final `stop` ends the server session (and stops an HLS transcode).
         if (session != null) report("stop")

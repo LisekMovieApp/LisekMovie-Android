@@ -177,8 +177,12 @@ fun SeasonDownloadButton(app: LisekApp, series: MediaItem, season: Int, episodes
     val start = rememberWithNotifications {
         missing.forEach { e -> episodeDownload(app, series, season, e)?.let(app.offline::enqueue) }
     }
-    if (missing.isEmpty()) {
+    val allDone = episodes.all { e -> all.any { it.itemId == e.id && it.serverId == server && it.status == DownloadStatus.Done } }
+    if (allDone) {
         Icon(painterResource(R.drawable.ic_check), contentDescription = stringResource(R.string.season_downloaded), tint = Tokens.Gold)
+    } else if (missing.isEmpty()) {
+        // Every episode is queued or downloading: the check comes once all are done.
+        LisekButton(stringResource(R.string.season_downloading), {}, primary = false, enabled = false, icon = R.drawable.ic_download)
     } else {
         LisekButton(stringResource(R.string.download_season), start, primary = false, icon = R.drawable.ic_download)
     }

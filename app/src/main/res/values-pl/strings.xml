@@ -335,6 +335,7 @@
     <string name="download">Pobierz</string>
     <string name="download_season">Pobierz sezon</string>
     <string name="season_downloaded">Sezon pobrany</string>
+    <string name="season_downloading">Pobieranie sezonu</string>
     <string name="play_downloaded">Odtwórz z telefonu</string>
     <string name="download_retry">Ponów pobieranie</string>
     <string name="downloading_percent">Pobieranie %1$d%%</string>

@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -18,6 +19,7 @@ import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.MainActivity
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.ApiException
+import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.Capabilities
 import com.lisekmovie.android.data.Download
 import com.lisekmovie.android.data.DownloadStatus
@@ -51,6 +53,11 @@ class DownloadService : Service() {
     private var worker: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    // Notifications in the app's language (the account's), not only the device's.
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         createChannel()
