@@ -36,6 +36,7 @@ import com.lisekmovie.android.data.Addresses
 import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.CertificateIssue
 import com.lisekmovie.android.data.Fingerprints
+import com.lisekmovie.android.data.Health
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
@@ -76,21 +77,41 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
     val msgConnect = stringResource(R.string.error_connect)
 
     fun save() {
-        val url = Addresses.normalize(address)
+        // Without a port in the address this also tries the default port 8096.
+        val candidates = Addresses.candidates(address)
         when {
-            url == null -> error = msgInvalid
-            !Addresses.cleartextAllowed(url) -> error = msgHttps
+            candidates.isEmpty() -> error = msgInvalid
+            !candidates.all { Addresses.cleartextAllowed(it) } -> error = msgHttps
             else -> {
                 busy = true
                 error = null
                 certificate = null
                 scope.launch {
                     try {
-                        val health = app.api.health(url)
-                        if (health.service != "lisek-server") {
-                            error = msgNotLisek
+                        var found: Pair<HttpUrl, Health>? = null
+                        var reachedSomething = false
+                        for (candidate in candidates) {
+                            try {
+                                val health = app.api.health(candidate)
+                                reachedSomething = true
+                                if (health.service == "lisek-server") {
+                                    found = candidate to health
+                                    break
+                                }
+                            } catch (e: ApiException) {
+                                val issue = e.certificate
+                                if (issue != null) {
+                                    certificate = candidate to issue
+                                    return@launch
+                                }
+                                if (e.status != 0) reachedSomething = true
+                            }
+                        }
+                        if (found == null) {
+                            error = if (reachedSomething) msgNotLisek else msgConnect
                             return@launch
                         }
+                        val (url, health) = found
                         if (app.api.status(url).setupRequired) {
                             error = msgSetup
                             return@launch
@@ -110,9 +131,7 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
                         app.saveServer(entry)
                         onSaved(entry)
                     } catch (e: ApiException) {
-                        val issue = e.certificate
-                        if (issue != null) certificate = url to issue
-                        else error = if (e.status == 0) msgConnect else msgNotLisek
+                        error = if (e.status == 0) msgConnect else msgNotLisek
                     } finally {
                         busy = false
                     }

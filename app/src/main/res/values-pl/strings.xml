@@ -61,7 +61,7 @@
     <string name="server_offline">Offline</string>
     <string name="signed_in_as">Zalogowano jako %1$s</string>
     <string name="field_server_name">Nazwa (opcjonalnie)</string>
-    <string name="server_address_help">IP lub nazwa, z portem lub bez, np. 10.0.0.5:8096 albo https://filmy.example.com</string>
+    <string name="server_address_help">IP lub nazwa, z portem lub bez (domyślnie 8096), np. 10.0.0.5:8096 albo https://filmy.example.com</string>
     <string name="cleartext_warning">To połączenie nie jest szyfrowane (http). W domu lub przez VPN to w porządku.</string>
     <string name="server_testing">Sprawdzanie serwera…</string>
     <string name="save_server">Zapisz</string>

@@ -48,6 +48,29 @@ object Addresses {
         return url.newBuilder().query(null).fragment(null).build()
     }
 
+    /** LisekMovie server's default port. */
+    const val DEFAULT_PORT = 8096
+
+    /**
+     * Addresses to try, in order, for what the user typed. A port the user typed is
+     * used exactly. Without a port: plain http tries the default port 8096 first, then
+     * the scheme's own port (80); https tries 443 first (reverse proxy), then 8096.
+     */
+    fun candidates(input: String): List<HttpUrl> {
+        val url = normalize(input) ?: return emptyList()
+        if (hasExplicitPort(input)) return listOf(url)
+        val alt = url.newBuilder().port(DEFAULT_PORT).build()
+        return if (url.isHttps) listOf(url, alt) else listOf(alt, url)
+    }
+
+    /** True when the typed address names a port, e.g. `10.0.0.5:80` or `[fd00::1]:8096`. */
+    fun hasExplicitPort(input: String): Boolean {
+        val trimmed = input.trim()
+        val authority = trimmed.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+        val hostPort = authority.substringAfterLast('@').let { if (']' in it) it.substringAfterLast(']') else it }
+        return Regex(":\\d+$").containsMatchIn(hostPort)
+    }
+
     /** The stored form of an address: no trailing slash. */
     fun key(url: HttpUrl): String = url.toString().trimEnd('/')
 

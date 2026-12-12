@@ -13,8 +13,8 @@ android {
         applicationId = "com.lisekmovie.android"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.3.0"
+        versionCode = 5
+        versionName = "0.3.1"
     }
 
     // Release signing comes only from environment variables (CI secrets, see README).

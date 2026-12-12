@@ -64,7 +64,7 @@
     <string name="server_offline">Offline</string>
     <string name="signed_in_as">signed in as %1$s</string>
     <string name="field_server_name">Name (optional)</string>
-    <string name="server_address_help">IP or name, with or without a port, e.g. 10.0.0.5:8096 or https://movies.example.com</string>
+    <string name="server_address_help">IP or name, with or without a port (default 8096), e.g. 10.0.0.5:8096 or https://movies.example.com</string>
     <string name="cleartext_warning">This connection is not encrypted (http). That is fine at home or over a VPN.</string>
     <string name="server_testing">Checking the server…</string>
     <string name="save_server">Save</string>
