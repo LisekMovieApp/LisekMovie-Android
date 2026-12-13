@@ -1,22 +1,22 @@
 # UI parity: web panel and desktop to Android
 
-Screens, endpoints and status in 0.3.0. Web routes and components: LisekMovie-Desktop
+Screens, endpoints and status in 0.4.0. Web routes and components: LisekMovie-Desktop
 `docs/UI_PARITY.md`.
 
-| Screen | Endpoints | Android 0.3.0 |
+| Screen | Endpoints | Android 0.4.0 |
 |---|---|---|
 | Server list / add / edit (desktop-only in the web sense) | `GET /api/health`, `GET /api/status` | done: list with online/offline and version, add, edit, delete, auto-open last server, self-signed certificate trust with fingerprint (and "Certificate to check" when it changes). Reordering and "favourite": later |
 | Login | `POST /api/auth/login` | done, per server, including the forced password change |
-| Home | `/api/home`, `/api/me/list`, `/api/libraries` | done: hero (single item), continue watching, continue listening, continue reading, Top 10, recently added, recommended, popular |
+| Home | `/api/home`, `/api/me/list`, `/api/libraries` | done: hero (five titles in turn), continue watching, continue listening, continue reading, Top 10, recently added, recommended, popular |
 | Library (movies, series) | `/api/libraries/{id}/items` | done: grid, sort, paging, A–Z jump bar, title filter, rows (recently added, collections, recommended, popular), shuffle with "unwatched first" |
 | Movie / series details | `/api/media/{id}`, `/details`, `/season-cards`, `/seasons/{n}/episodes`, `/api/me/list` | done: backdrop, logo, poster, facts, play/resume/start over, stream picker (version, audio, subtitles), seasons, episodes, scenes, cast, collection, watched and favourite toggles |
-| Player | `POST /api/media/{id}/playback`, stream/HLS/subtitles, `POST /api/telemetry/playback-progress`, `/api/media/{id}/next` | done: direct play, HLS, quality, audio track, subtitles, progress, next-episode countdown, PiP (phone), trickplay thumbnails on the seek bar, preferred languages and subtitle look from Settings |
+| Player | `POST /api/media/{id}/playback`, stream/HLS/subtitles, `POST /api/telemetry/playback-progress`, `/api/media/{id}/next` | done: direct play, HLS, quality, audio track, subtitles, progress, next-episode countdown, PiP (phone), trickplay thumbnails on the seek bar, controls and panels of the web player (audio, subtitles, quality, subtitle look, speed) for touch and remote |
 | Search | `GET /api/search` | done: films, series, episodes, people, collections; voice input |
 | My list | `GET /api/me/list` | done: continue watching, favourites, watched |
 | Person | `/api/people/{id}`, `/image` | done: photo, facts, biography, filmography |
 | Collection | `/api/collections/{id}` | done: poster grid, backdrop |
 | Live TV | `/api/livetv/*` | done: channels, programme guide, channel player |
-| Settings / about | GitHub Releases API | done: playback settings, account (interface language, password change), update switches, version, "Check for updates" (see README, "In-app updates") |
+| Settings / about | GitHub Releases API | done: account (interface language, password change), update switches, version, "Check for updates" (see README, "In-app updates") |
 | Music | `/api/music/*` | done: library with genres, album / artist / playlist pages, liked tracks, player with queue, shuffle, repeat, lyrics, background playback, mini player |
 | Audiobooks | `/api/audiobooks/*` | done: grid with filters, chapters, bookmarks, speed, skips, background playback, progress |
 | E-books and comics | `/api/ebooks/*` | done: library, book page, EPUB / FB2 / HTML / text reader, comics, saved place, bookmarks, notes and EPUB highlights (a TV remote cannot select text, so TV shows highlights but does not add them); PDF and others in the system viewer |
@@ -50,9 +50,9 @@ Screens, endpoints and status in 0.3.0. Web routes and components: LisekMovie-De
 
 ## Deliberate differences from the web panel
 
-- Phone: the hero is taller (4:5) and the details page stacks poster and facts vertically.
+- Phone: the hero is taller (70% of the screen) and the details page stacks poster and facts vertically.
 - TV: no hover; focus replaces it (gold ring + zoom). Sizes grow and margins keep content
   inside the overscan area.
-- Hero does not rotate (the server sends one hero item).
-- The navbar scrolls with the page instead of being sticky, so the D-pad can reach it by
-  moving up. Its tabs scroll sideways on narrow screens; the selected tab is scrolled into view.
+- TV: the navbar scrolls with the page instead of being sticky, so the D-pad can reach it by
+  moving up. On phones it stays and its tabs are in a drawer.
+- Player, touch: Play and the 10 s jumps are in the middle of the picture.
