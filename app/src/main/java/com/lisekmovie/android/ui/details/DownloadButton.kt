@@ -109,40 +109,7 @@ fun episodeDownload(app: LisekApp, series: MediaItem, season: Int, episode: Epis
     )
 }
 
-/** A film's "Download" button: download, progress (opens the list), retry, or play from the phone. */
-@Composable
-fun DownloadButton(app: LisekApp, itemId: String, onDownloads: () -> Unit, entry: () -> Download?) {
-    if (!rememberCanDownload(app)) return
-    val context = LocalContext.current
-    val d = rememberDownload(app, itemId)
-    val start = rememberWithNotifications { entry()?.let(app.offline::enqueue) }
-    if (d == null) {
-        LisekButton(stringResource(R.string.download), start, primary = false, icon = R.drawable.ic_download)
-        return
-    }
-    when (d.status) {
-        DownloadStatus.Done -> LisekButton(
-            stringResource(R.string.play_downloaded),
-            { context.startActivity(OfflinePlayerActivity.intent(context, d.itemId, d.serverId)) },
-            primary = false,
-            icon = R.drawable.ic_check,
-        )
-        DownloadStatus.Failed, DownloadStatus.Waiting ->
-            LisekButton(stringResource(R.string.download_retry), { app.offline.retry(d) }, primary = false, icon = R.drawable.ic_refresh)
-        DownloadStatus.Queued, DownloadStatus.Running -> LisekButton(
-            if (d.status == DownloadStatus.Running && d.sizeBytes > 0) {
-                stringResource(R.string.downloading_percent, (d.fraction * 100).toInt())
-            } else {
-                stringResource(R.string.download_queued)
-            },
-            onDownloads,
-            primary = false,
-            icon = R.drawable.ic_download,
-        )
-    }
-}
-
-/** The small download icon of an episode row. */
+/** The small download icon of an episode row and of a film. */
 @Composable
 fun EpisodeDownloadIcon(app: LisekApp, itemId: String, onDownloads: () -> Unit, entry: () -> Download?) {
     val context = LocalContext.current

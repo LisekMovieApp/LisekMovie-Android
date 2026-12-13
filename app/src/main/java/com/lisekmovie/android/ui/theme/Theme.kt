@@ -64,7 +64,7 @@ data class Dimens(
     val pagePadding get() = PaddingValues(horizontal = pageX, vertical = pageY)
 }
 
-val PhoneDimens = Dimens(isTv = false, pageX = 16.dp, pageY = 8.dp, posterWidth = 112.dp, landscapeWidth = 220.dp, rowGap = 24.dp)
+val PhoneDimens = Dimens(isTv = false, pageX = 16.dp, pageY = 8.dp, posterWidth = 112.dp, landscapeWidth = 186.dp, rowGap = 24.dp)
 
 // TV: 5 % overscan margins (48 dp x 27 dp on a 960 x 540 dp screen).
 val TvDimens = Dimens(isTv = true, pageX = 48.dp, pageY = 27.dp, posterWidth = 128.dp, landscapeWidth = 240.dp, rowGap = 28.dp)

@@ -105,7 +105,7 @@ fun MyListScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
                     }
                 }
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(dimens.landscapeWidth),
+                    columns = GridCells.Adaptive(if (dimens.isTv) dimens.landscapeWidth else 156.dp),
                     contentPadding = PaddingValues(start = dimens.pageX, end = dimens.pageX, bottom = 32.dp),
                     horizontalArrangement = Arrangement.spacedBy(if (dimens.isTv) 16.dp else 8.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -136,7 +136,7 @@ fun MyListScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
                             caption = listCaption(entry, filter == ListFilter.Continue),
                             progress = if (filter == ListFilter.Continue) entry.progress else null,
                             onClick = { if (filter == ListFilter.Continue) nav.play(entry.id, false) else nav.details(entry.id) },
-                            width = dimens.landscapeWidth,
+                            width = null, // fills the grid cell
                         )
                     }
                 }

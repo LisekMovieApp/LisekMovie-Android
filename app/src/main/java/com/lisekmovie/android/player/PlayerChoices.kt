@@ -42,14 +42,16 @@ enum class Quality(val id: String, val maxHeight: Int?, val maxBitrateKbps: Int?
 
 /** "Polski · AC3 · 6 kan." for the audio list. */
 /** "Polski", from an ISO code; null for none or "und". */
-fun languageName(code: String?): String? = code?.takeIf { it.isNotBlank() && it != "und" }?.let {
-    Locale.forLanguageTag(it).getDisplayLanguage(Locale.getDefault()).takeIf { name -> name.isNotBlank() && name != it }
-        ?.replaceFirstChar { c -> c.titlecase(Locale.getDefault()) } ?: it
+fun languageName(context: Context, code: String?): String? = code?.takeIf { it.isNotBlank() && it != "und" }?.let {
+    // The app's language, not the phone's: Android puts the default locale back at will.
+    val locale = context.resources.configuration.locales[0]
+    Locale.forLanguageTag(it).getDisplayLanguage(locale).takeIf { name -> name.isNotBlank() && name != it }
+        ?.replaceFirstChar { c -> c.titlecase(locale) } ?: it
 }
 
 /** "Polski · SRT · Wymuszone", like the web `subtitleOptionLabel`. */
 fun SubtitleTrack.label(context: Context): String {
-    val language = languageName(language)
+    val language = languageName(context, language)
     return listOfNotNull(
         title?.takeIf { it.isNotBlank() } ?: language ?: id,
         language?.takeIf { title?.isNotBlank() == true && !title.contains(it, ignoreCase = true) },
@@ -60,7 +62,7 @@ fun SubtitleTrack.label(context: Context): String {
 }
 
 fun AudioTrack.label(context: Context): String {
-    val language = languageName(language)
+    val language = languageName(context, language)
     val parts = listOfNotNull(
         title?.takeIf { it.isNotBlank() } ?: language ?: "#$index",
         language?.takeIf { title?.isNotBlank() == true && !title.contains(it, ignoreCase = true) },

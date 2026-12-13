@@ -1,21 +1,15 @@
 package com.lisekmovie.android.player
 
-import com.lisekmovie.android.data.AppLanguage
 import android.annotation.SuppressLint
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.KeyEvent
-import android.app.AlertDialog
-import android.view.View
-import android.view.ViewGroup
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
@@ -34,18 +28,13 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import android.graphics.Color
-import androidx.media3.ui.CaptionStyleCompat
-import androidx.media3.ui.DefaultTimeBar
-import androidx.media3.ui.TimeBar
-import androidx.media3.ui.PlayerView
-import androidx.media3.ui.SubtitleView
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.Capabilities
+import com.lisekmovie.android.data.NextEpisode
 import com.lisekmovie.android.data.PlaybackPrefs
 import com.lisekmovie.android.data.PlaybackProgress
-import com.lisekmovie.android.data.SubtitleMode
 import com.lisekmovie.android.data.StartRequest
 import com.lisekmovie.android.data.StartResponse
 import kotlinx.coroutines.Job
@@ -53,8 +42,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+/** Countdown before the next episode starts by itself. */
+internal const val NEXT_UP_SECONDS = 10
+
 /**
- * Full-screen video player (Media3 ExoPlayer + PlayerView).
+ * Full-screen video player (Media3 ExoPlayer with the controls of [PlayerUi]).
  *
  * Flow (LisekMovie-Desktop docs/SERVER_API.md §6): start a playback session
  * with this device's decoders, play `stream_url` (direct file with Range, or
@@ -81,7 +73,7 @@ class PlayerActivity : ComponentActivity() {
         }
     }
     private val app get() = application as LisekApp
-    private lateinit var playerView: PlayerView
+    private lateinit var ui: PlayerUi
     private var player: ExoPlayer? = null
     private var session: StartResponse? = null
     private var heartbeat: Job? = null
@@ -91,9 +83,10 @@ class PlayerActivity : ComponentActivity() {
     /** Audio stream picked in this screen; null: the server's choice. */
     private var audioIndex: Int? = null
     private var quality = Quality.Original
-    private lateinit var audioButton: ImageButton
-    private lateinit var qualityButton: ImageButton
-    private lateinit var nextUp: NextUpCard
+    private var next: NextEpisode? = null
+
+    /** The item whose title and next episode the controls show. */
+    private var shownItem: String? = null
     private var countdown: Job? = null
 
     /** A new video: apply the subtitle settings (a restart for audio or quality keeps the viewer's pick). */
@@ -101,7 +94,6 @@ class PlayerActivity : ComponentActivity() {
 
     /** Subtitles picked on the details page: a track id, "" for none; null follows the settings. */
     private var subtitlePick: String? = null
-    private lateinit var trickplay: TrickplayPreview
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,22 +106,13 @@ class PlayerActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        playerView = PlayerView(this).apply {
-            keepScreenOn = true
-            setShowNextButton(false)
-            setShowPreviousButton(false)
-            setShowSubtitleButton(true)
-        }
         quality = Quality.saved(this)
-        nextUp = NextUpCard(this)
-        val root = FrameLayout(this).apply {
-            addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-            addView(nextUp.view, nextUp.layoutParams())
+        ui = PlayerUi(this, app).also {
+            it.quality = quality
+            it.onQuality = ::changeQuality
+            it.onNextDismiss = ::dismissNext
+            it.onActivity = { autoAdvances = 0 }
         }
-        setContentView(root)
-        trickplay = TrickplayPreview(app, root, lifecycleScope)
-        addControllerButtons()
-        addScrubPreview()
 
         val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return finish()
         if (intent.hasExtra(EXTRA_AUDIO)) audioIndex = intent.getIntExtra(EXTRA_AUDIO, 0)
@@ -158,7 +141,7 @@ class PlayerActivity : ComponentActivity() {
             }
             // No stream picked yet: ask again for the first preferred audio language the file has.
             if (audioIndex == null) {
-                val wanted = app.playback.value.value.pickAudio(response.audioTracks, response.selectedAudioStreamIndex)
+                val wanted = PlaybackPrefs.pickAudio(response.audioTracks, response.selectedAudioStreamIndex)
                 if (wanted != null) {
                     audioIndex = wanted
                     stopUnplayed(response)
@@ -167,28 +150,46 @@ class PlayerActivity : ComponentActivity() {
                 }
             }
             session = response
-            audioButton.visibility = if (response.audioTracks.size > 1) View.VISIBLE else View.GONE
-            qualityButton.visibility = if (Quality.offered(response.sourceHeight).size > 1) View.VISIBLE else View.GONE
-            trickplay.load(response.itemId)
+            showSession(response)
             play(response)
         }
     }
 
-    /** Thumbnails over the time bar while dragging it (touch) or seeking with the remote. */
-    private fun addScrubPreview() {
-        val bar = playerView.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress) ?: return
-        bar.addListener(object : TimeBar.OnScrubListener {
-            override fun onScrubStart(timeBar: TimeBar, position: Long) = preview(position, bar)
-            override fun onScrubMove(timeBar: TimeBar, position: Long) = preview(position, bar)
-            override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) = trickplay.hide()
-        })
+    /** Fills the controls for a started session; the episode line and the next episode come after it. */
+    private fun showSession(response: StartResponse) {
+        ui.knownDuration = ((response.durationSeconds ?: 0.0) * 1000).toLong()
+        ui.qualities = Quality.offered(response.sourceHeight)
+        ui.quality = quality
+        val current = audioIndex ?: response.selectedAudioStreamIndex ?: response.audioTracks.firstOrNull { it.isDefault }?.index
+        ui.audio = response.audioTracks.map { track ->
+            TrackOption(
+                trackName(this, track.language, track.title, forced = false),
+                audioDetail(track.codec, track.channels),
+                track.index == current,
+            ) { changeAudio(track.index, current) }
+        }
+        ui.trickplay.load(response.itemId)
+        if (shownItem == response.itemId) return
+        shownItem = response.itemId
+        ui.title = response.title
+        ui.subtitle = null
+        ui.onNext = null
+        next = null
+        lifecycleScope.launch {
+            val item = runCatching { app.api.mediaItem(response.itemId) }.getOrNull() ?: return@launch
+            if (shownItem != response.itemId) return@launch
+            if (item.title.isNotBlank()) ui.title = item.title
+            ui.subtitle = episodeLabel(item.season, item.episode) ?: item.year?.toString()
+            if (item.episode == null) return@launch
+            val following = runCatching { app.api.nextEpisode(response.itemId) }.getOrNull() ?: return@launch
+            if (shownItem != response.itemId) return@launch
+            next = following
+            ui.onNext = { playNext(following) }
+        }
     }
 
-    private fun preview(positionMs: Long, bar: View, flash: Boolean = false) {
-        val duration = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: return
-        val fraction = positionMs.toFloat() / duration
-        if (flash) trickplay.flash(positionMs / 1000.0, fraction, bar) else trickplay.show(positionMs / 1000.0, fraction, bar)
-    }
+    private fun episodeLabel(season: Int?, episode: Int?): String? =
+        if (season != null && episode != null) getString(R.string.episode_short, season, episode) else null
 
     private fun play(response: StartResponse) {
         val url = app.api.absolute(response.streamUrl) ?: return fail()
@@ -225,7 +226,7 @@ class PlayerActivity : ComponentActivity() {
             .build()
             .also { created ->
                 player = created
-                playerView.player = created
+                ui.attach(created)
                 created.addListener(listener)
             }
         if (resetTracks) {
@@ -267,48 +268,20 @@ class PlayerActivity : ComponentActivity() {
         app.appScope.launch { runCatching { app.api.reportProgress(progress) } }
     }
 
-    /** Subtitle choice and look from the settings; set for each new video, kept across restarts. */
+    /** Audio and subtitle choice of a new video; kept across restarts. */
     private fun applyPlaybackPrefs(exo: ExoPlayer, response: StartResponse) {
-        val prefs = app.playback.value.value
         val pick = subtitlePick
-        // A pick on the details page wins over the settings: its track is the server's
+        // A pick on the details page wins over the remembered one: its track is the server's
         // selected one (flagged default), so only the default track is taken.
         val picked = pick?.takeIf { it.isNotEmpty() }?.let { id -> response.subtitleTracks.firstOrNull { it.id == id } }
-        val languages = when {
-            picked != null -> listOfNotNull(picked.language).toTypedArray()
-            prefs.subtitleMode == SubtitleMode.Always -> PlaybackPrefs.languageList(prefs.subtitleLanguages).toTypedArray()
-            else -> emptyArray()
-        }
-        val ignored = when {
-            pick != null -> 0
-            else -> when (prefs.subtitleMode) {
-                SubtitleMode.Auto, SubtitleMode.Always -> 0
-                SubtitleMode.ForcedOnly -> C.SELECTION_FLAG_DEFAULT
-                SubtitleMode.Off -> C.SELECTION_FLAG_DEFAULT or C.SELECTION_FLAG_FORCED
-            }
-        }
+        val language = if (pick != null) picked?.language.orEmpty() else app.playback.value.value.subtitleLanguage
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, pick == "")
-            // Auto follows the file's default track; Always takes any track in a preferred language.
-            .setPreferredTextLanguages(*languages)
-            .setPreferredAudioLanguages(*PlaybackPrefs.languageList(prefs.audioLanguages).toTypedArray())
-            .setIgnoredTextSelectionFlags(ignored)
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, if (picked != null) false else language == "")
+            // None: the file's default track.
+            .setPreferredTextLanguages(*listOfNotNull(language?.takeIf { it.isNotEmpty() }).toTypedArray())
+            .setPreferredAudioLanguages(*PlaybackPrefs.AUDIO_LANGUAGES.toTypedArray())
             .build()
-        playerView.subtitleView?.apply {
-            setApplyEmbeddedFontSizes(false)
-            setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * prefs.subtitleSize.scale)
-            setStyle(
-                CaptionStyleCompat(
-                    Color.WHITE,
-                    Color.argb(prefs.subtitleBackground * 255 / 100, 0, 0, 0),
-                    Color.TRANSPARENT,
-                    CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW,
-                    Color.BLACK,
-                    null,
-                ),
-            )
-        }
     }
 
     /** Sends one progress report; the answer sets the heartbeat interval. */
@@ -344,109 +317,76 @@ class PlayerActivity : ComponentActivity() {
         }
     }
 
-    /** End of the video: report `ended`, then play the next episode when there is one. */
+    /** End of the video: report `ended`, then offer the next episode when there is one. */
     private fun onEnded() {
         val ended = session ?: return
         report("ended")
         session = null
         heartbeat?.cancel()
         lifecycleScope.launch {
-            val next = runCatching { app.api.nextEpisode(ended.itemId) }.getOrNull()
-            if (next == null || isFinishing) return@launch finish()
-            countDownTo(next.id, next.title)
+            val following = next ?: runCatching { app.api.nextEpisode(ended.itemId) }.getOrNull()
+            if (following == null || isFinishing) return@launch finish()
+            countDownTo(following)
         }
     }
 
-    /** Web "Następny odcinek" card: plays the next episode after 10 s unless cancelled. */
-    private fun countDownTo(nextId: String, title: String?) {
+    /**
+     * Web "Next episode" card: plays the next episode after 10 s unless dismissed. After
+     * three episodes in a row that nobody touched, it waits for Play.
+     */
+    private fun countDownTo(following: NextEpisode) {
         countdown?.cancel()
-        val playNext = {
-            countdown?.cancel()
-            nextUp.hide()
-            audioIndex = null
-            subtitlePick = null
-            resetTracks = true
-            start(nextId, startOver = false)
-        }
-        nextUp.show(title, onPlay = playNext, onCancel = {
-            countdown?.cancel()
-            nextUp.hide()
-            playerView.showController()
-        })
-        // Autoplay off (settings): the card waits for Play, as on desktop.
-        if (!app.playback.value.value.autoplayNext) {
-            nextUp.setSecondsLeft(null)
-            return
-        }
+        ui.onNext = { playNext(following) }
+        val card = NextCard(
+            episodeLabel(following.season, following.episode),
+            following.title,
+            app.api.absolute(following.backdropUrl),
+            secondsLeft = null,
+        )
+        ui.nextCard = card
+        if (autoAdvances >= AUTO_ADVANCE_LIMIT) return
         countdown = lifecycleScope.launch {
             for (left in NEXT_UP_SECONDS downTo 1) {
-                nextUp.setSecondsLeft(left)
+                ui.nextCard = card.copy(secondsLeft = left)
                 delay(1000)
             }
-            playNext()
+            autoAdvances++
+            playNext(following)
         }
     }
 
-    /** Audio and quality buttons next to the player's own subtitle and settings buttons. */
-    private fun addControllerButtons() {
-        val bar = playerView.findViewById<ViewGroup>(androidx.media3.ui.R.id.exo_basic_controls)
-        val settings = playerView.findViewById<View>(androidx.media3.ui.R.id.exo_settings)
-        fun button(icon: Int, label: Int, onClick: () -> Unit) = ImageButton(this).apply {
-            setImageResource(icon)
-            contentDescription = getString(label)
-            settings?.let {
-                background = it.background?.constantState?.newDrawable()
-                setPadding(it.paddingLeft, it.paddingTop, it.paddingRight, it.paddingBottom)
-                layoutParams = ViewGroup.LayoutParams(it.layoutParams)
-            }
-            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-            isFocusable = true
-            visibility = View.GONE
-            setOnClickListener { onClick() }
-        }
-        audioButton = button(R.drawable.ic_volume, R.string.audio_track) { chooseAudio() }
-        qualityButton = button(R.drawable.ic_tune, R.string.stream_quality) { chooseQuality() }
-        if (bar != null) {
-            val at = settings?.let { bar.indexOfChild(it) }?.takeIf { it >= 0 } ?: 0
-            bar.addView(qualityButton, at)
-            bar.addView(audioButton, at)
-        }
+    private fun playNext(following: NextEpisode) {
+        countdown?.cancel()
+        ui.nextCard = null
+        heartbeat?.cancel()
+        // Skipped before its end: the server keeps the place.
+        if (session != null) report("stop")
+        session = null
+        player?.stop()
+        audioIndex = null
+        subtitlePick = null
+        resetTracks = true
+        start(following.id, startOver = false)
     }
 
-    private fun chooseAudio() {
-        val s = session ?: return
-        val tracks = s.audioTracks
-        val current = audioIndex ?: s.selectedAudioStreamIndex ?: tracks.firstOrNull { it.isDefault }?.index
-        pick(R.string.audio_track, tracks.map { it.label(this) }, tracks.indexOfFirst { it.index == current }) { which ->
-            val chosen = tracks[which].index
-            if (chosen != current) {
-                audioIndex = chosen
-                restart()
-            }
-        }
+    private fun dismissNext() {
+        countdown?.cancel()
+        ui.nextCard = null
+        ui.show()
     }
 
-    private fun chooseQuality() {
-        val offered = Quality.offered(session?.sourceHeight)
-        pick(R.string.stream_quality, offered.map { it.label(this) }, offered.indexOf(quality)) { which ->
-            val chosen = offered[which]
-            if (chosen != quality) {
-                quality = chosen
-                Quality.save(this, chosen)
-                restart()
-            }
-        }
+    private fun changeAudio(index: Int, current: Int?) {
+        if (index == current) return
+        audioIndex = index
+        restart()
     }
 
-    private fun pick(title: Int, labels: List<String>, checked: Int, onPick: (Int) -> Unit) {
-        AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(title)
-            .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
-                dialog.dismiss()
-                onPick(which)
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+    private fun changeQuality(chosen: Quality) {
+        if (chosen == quality) return
+        quality = chosen
+        ui.quality = chosen
+        Quality.save(this, chosen)
+        restart()
     }
 
     /** A new server session at the same position (another audio stream or quality). */
@@ -468,38 +408,11 @@ class PlayerActivity : ComponentActivity() {
     // Activity.dispatchKeyEvent is public platform API; androidx.core's ComponentActivity
     // marks its own override @RestrictTo, which makes lint report a false RestrictedApi error.
     @SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // The next-episode card keeps the remote while it is shown.
-        if (nextUp.isShown) return super.dispatchKeyEvent(event)
-        if (seekKey(event)) return true
-        // D-pad and remote keys go to the player controls first (show controls, seek, play/pause).
-        if (event.keyCode != KeyEvent.KEYCODE_BACK && playerView.dispatchKeyEvent(event)) return true
-        return super.dispatchKeyEvent(event)
-    }
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = ui.onKey(event) || super.dispatchKeyEvent(event)
 
-    /**
-     * Left/Right on the remote seek 10 s back or forward, as on the web panel, while the
-     * controls are hidden or the play button or time bar has the focus. With the focus
-     * anywhere else in the bar (subtitles, settings) they move the focus as usual.
-     */
-    private fun seekKey(event: KeyEvent): Boolean {
-        val back = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-        if (!back && event.keyCode != KeyEvent.KEYCODE_DPAD_RIGHT) return false
-        val p = player ?: return false
-        val focusedId = playerView.findFocus()?.id
-        val seeks = !playerView.isControllerFullyVisible ||
-            focusedId == androidx.media3.ui.R.id.exo_play_pause ||
-            focusedId == androidx.media3.ui.R.id.exo_progress
-        if (!seeks) return false
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            if (back) p.seekBack() else p.seekForward()
-            playerView.showController()
-            // After the next layout: the bar has no place on screen while the controls were hidden.
-            playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.let { bar ->
-                bar.post { preview(p.currentPosition, bar, flash = true) }
-            }
-        }
-        return true
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        ui.inPictureInPicture = isInPictureInPictureMode
     }
 
     override fun onUserLeaveHint() {
@@ -537,17 +450,20 @@ class PlayerActivity : ComponentActivity() {
         // Final `stop` ends the server session (and stops an HLS transcode).
         if (session != null) report("stop")
         session = null
+        ui.detach()
         player?.removeListener(listener)
         player?.release()
         player = null
-        if (::trickplay.isInitialized) trickplay.clear()
     }
 
     companion object {
         private const val EXTRA_ITEM_ID = "item_id"
         private const val EXTRA_START_OVER = "start_over"
         private const val DEFAULT_HEARTBEAT = 15
-        private const val NEXT_UP_SECONDS = 10
+
+        /** Episodes in a row the countdown may start with nobody touching anything. */
+        private const val AUTO_ADVANCE_LIMIT = 3
+        private var autoAdvances = 0
 
         private const val EXTRA_START_AT = "start_at"
         private const val EXTRA_AUDIO = "audio"

@@ -5,13 +5,12 @@ import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Rational
 import android.view.KeyEvent
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
-import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
@@ -27,7 +26,6 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.AppLanguage
@@ -50,7 +48,7 @@ class OfflinePlayerActivity : ComponentActivity() {
     }
 
     private val app get() = application as LisekApp
-    private lateinit var playerView: PlayerView
+    private lateinit var ui: PlayerUi
     private var player: ExoPlayer? = null
     private var saver: Job? = null
     private var itemId = ""
@@ -66,13 +64,7 @@ class OfflinePlayerActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        playerView = PlayerView(this).apply {
-            keepScreenOn = true
-            setShowNextButton(false)
-            setShowPreviousButton(false)
-            setShowSubtitleButton(true)
-        }
-        setContentView(FrameLayout(this).apply { addView(playerView, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)) })
+        ui = PlayerUi(this, app).also { it.audioFromPlayer = true }
 
         itemId = intent.getStringExtra(EXTRA_ITEM_ID).orEmpty()
         serverId = intent.getStringExtra(EXTRA_SERVER_ID).orEmpty()
@@ -80,6 +72,12 @@ class OfflinePlayerActivity : ComponentActivity() {
         val download = store.get(itemId, serverId)?.takeIf { it.status == DownloadStatus.Done }
         val video = download?.let { store.video(it) }
         if (download == null || video == null || !video.exists()) return fail()
+        ui.title = download.seriesTitle?.takeIf { it.isNotBlank() } ?: download.title
+        ui.subtitle = if (download.season != null && download.episode != null) {
+            listOf(getString(R.string.episode_short, download.season, download.episode), download.title).filter { it.isNotBlank() }.joinToString(" · ")
+        } else {
+            null
+        }
 
         val subtitles = download.subtitles.mapNotNull { sub ->
             val file = store.subtitle(download, sub.file).takeIf { it.exists() } ?: return@mapNotNull null
@@ -97,7 +95,7 @@ class OfflinePlayerActivity : ComponentActivity() {
             .setMediaId(download.itemId)
             .setSubtitleConfigurations(subtitles)
             .build()
-        val prefs = app.playback.value.value
+        val subtitleLanguage = app.playback.value.value.subtitleLanguage
         val exo = ExoPlayer.Builder(this)
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -108,11 +106,13 @@ class OfflinePlayerActivity : ComponentActivity() {
             .setSeekForwardIncrementMs(10_000)
             .build()
         exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
-            .setPreferredAudioLanguages(*PlaybackPrefs.languageList(prefs.audioLanguages).toTypedArray())
+            .setPreferredAudioLanguages(*PlaybackPrefs.AUDIO_LANGUAGES.toTypedArray())
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, subtitleLanguage == "")
+            .setPreferredTextLanguages(*listOfNotNull(subtitleLanguage?.takeIf { it.isNotEmpty() }).toTypedArray())
             .build()
         exo.addListener(listener)
         player = exo
-        playerView.player = exo
+        ui.attach(exo)
         val startOver = intent.getBooleanExtra(EXTRA_START_OVER, false)
         val start = if (startOver || download.watched) 0L else (download.positionSeconds * 1000).toLong().coerceAtLeast(0)
         exo.setMediaItem(item, start)
@@ -160,18 +160,11 @@ class OfflinePlayerActivity : ComponentActivity() {
 
     // See PlayerActivity: the platform method is public; lint mistakes it for restricted API.
     @SuppressLint("RestrictedApi")
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val p = player
-        val back = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-        if (p != null && !playerView.isControllerFullyVisible && (back || event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)) {
-            if (event.action == KeyEvent.ACTION_DOWN) {
-                if (back) p.seekBack() else p.seekForward()
-                playerView.showController()
-            }
-            return true
-        }
-        if (event.keyCode != KeyEvent.KEYCODE_BACK && playerView.dispatchKeyEvent(event)) return true
-        return super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean = ui.onKey(event) || super.dispatchKeyEvent(event)
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        ui.inPictureInPicture = isInPictureInPictureMode
     }
 
     override fun onUserLeaveHint() {
@@ -199,6 +192,7 @@ class OfflinePlayerActivity : ComponentActivity() {
         val p = player ?: return
         save()
         saver?.cancel()
+        ui.detach()
         p.removeListener(listener)
         p.release()
         player = null

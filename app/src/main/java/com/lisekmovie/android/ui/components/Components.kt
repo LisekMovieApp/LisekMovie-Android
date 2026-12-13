@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -36,21 +39,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.requireLayoutCoordinates
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import coil3.compose.AsyncImage
 import com.lisekmovie.android.R
 import com.lisekmovie.android.ui.theme.LocalDimens
@@ -65,6 +77,7 @@ fun Modifier.focusCard(
     onClick: () -> Unit,
     shape: Shape = Tokens.RadiusMd,
     focusScale: Float = 1.05f,
+    ring: Color = Tokens.Gold,
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -74,7 +87,7 @@ fun Modifier.focusCard(
             scaleX = scale
             scaleY = scale
         }
-        .then(if (focused) Modifier.border(3.dp, Tokens.Gold, shape) else Modifier)
+        .then(if (focused) Modifier.border(3.dp, ring, shape) else Modifier)
         .clip(shape)
         .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
 }
@@ -121,14 +134,21 @@ fun LisekButton(
     }
 }
 
-/** Round icon button (navbar style): hover/focus fill `white/10` and a gold icon. */
+/** Round icon button (navbar style): hover/focus fill `white/10` and a gold icon; gold too when [on]. */
 @Composable
-fun IconAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun IconAction(
+    @DrawableRes icon: Int,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 44.dp,
+    on: Boolean = false,
+) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Box(
         modifier = modifier
-            .size(44.dp)
+            .size(size)
             .clip(RoundedCornerShape(50))
             .background(if (focused) Tokens.White10 else Color.Transparent)
             .then(if (focused) Modifier.border(2.dp, Tokens.Gold, RoundedCornerShape(50)) else Modifier)
@@ -138,7 +158,7 @@ fun IconAction(@DrawableRes icon: Int, label: String, onClick: () -> Unit, modif
         Icon(
             painterResource(icon),
             contentDescription = label,
-            tint = if (focused) Tokens.Gold else Tokens.TextSecondary,
+            tint = if (focused || on) Tokens.Gold else Tokens.TextSecondary,
             modifier = Modifier.size(24.dp),
         )
     }
@@ -186,7 +206,11 @@ fun PosterCard(
     }
 }
 
-/** 16:9 card with a bottom gradient, caption and progress (continue watching, episodes). */
+/**
+ * 16:9 card of the web rows: picture, bottom gradient, title and caption on it, an
+ * optional [badge], and progress along the bottom edge. A picture that does not load
+ * leaves the title on the card's colour.
+ */
 @Composable
 fun LandscapeCard(
     imageUrl: String?,
@@ -195,11 +219,11 @@ fun LandscapeCard(
     progress: Float?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    width: Dp = LocalDimens.current.landscapeWidth,
+    width: Dp? = LocalDimens.current.landscapeWidth,
+    badge: String? = null,
 ) {
     Box(
-        modifier
-            .width(width)
+        (if (width != null) modifier.width(width) else modifier.fillMaxWidth())
             .aspectRatio(16f / 9f)
             .focusCard(onClick)
             .background(Tokens.Surface),
@@ -217,12 +241,10 @@ fun LandscapeCard(
                 .padding(10.dp),
         ) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = Tokens.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (caption != null) Text(caption, style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted, maxLines = 1)
-            if (progress != null) {
-                Spacer(Modifier.height(6.dp))
-                ProgressLine(progress)
-            }
+            if (caption != null) Text(caption, style = MaterialTheme.typography.bodySmall, color = Tokens.TextBody, maxLines = 1)
         }
+        if (badge != null) Badge(badge, Modifier.align(Alignment.TopStart).padding(6.dp))
+        if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -288,36 +310,78 @@ fun Top10Card(rank: Int, imageUrl: String?, title: String, onClick: () -> Unit) 
     }
 }
 
-/** Round photo with the name and a role under it (cast row, people in search). */
+/** Portrait photo 2:3 with the name and a role under it; initials without a photo (web PersonCard). */
 @Composable
 fun PersonCard(imageUrl: String?, name: String, role: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val size = if (LocalDimens.current.isTv) 120.dp else 88.dp
-    Column(modifier.width(size + 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.width(if (LocalDimens.current.isTv) 116.dp else 104.dp)) {
         Box(
             Modifier
-                .size(size)
-                .focusCard(onClick, shape = RoundedCornerShape(50))
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .focusCard(onClick)
                 .background(Tokens.Surface),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_user), contentDescription = null, tint = Tokens.TextSubtle, modifier = Modifier.size(size / 2))
+            Text(initials(name), fontSize = 24.sp, fontWeight = FontWeight.SemiBold, color = Tokens.TextSubtle)
             AsyncImage(model = imageUrl, contentDescription = name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         Text(
             name,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = Tokens.TextPrimary,
-            maxLines = 2,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
         if (!role.isNullOrBlank()) {
-            Text(role, style = MaterialTheme.typography.labelSmall, color = Tokens.TextSubtle, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(role, style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
+
+/** First letters of the first and the last word: "Jessica Chastain" is "JC". */
+internal fun initials(name: String): String {
+    val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return (words.take(1) + words.drop(1).takeLast(1)).joinToString("") { it.take(1) }.uppercase()
+}
+
+/**
+ * Grows the content upwards under the status bar by [top], so a page's picture reaches
+ * the top edge of the screen although the app keeps its pages inside the safe area.
+ */
+fun Modifier.bleedTop(top: Dp): Modifier = layout { measurable, constraints ->
+    val extra = top.roundToPx()
+    if (!constraints.hasBoundedHeight || extra == 0) {
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    } else {
+        val height = constraints.maxHeight + extra
+        val placeable = measurable.measure(constraints.copy(minHeight = height, maxHeight = height))
+        layout(placeable.width, constraints.maxHeight) { placeable.place(0, -extra) }
+    }
+}
+
+/** Focus anywhere inside scrolls all of this into view, so moving within it does not move the page. */
+fun Modifier.showWhole(): Modifier = this then ShowWholeElement
+
+private data object ShowWholeElement : ModifierNodeElement<ShowWholeNode>() {
+    override fun create() = ShowWholeNode()
+    override fun update(node: ShowWholeNode) = Unit
+    override fun InspectorInfo.inspectableProperties() {
+        name = "showWhole"
+    }
+}
+
+private class ShowWholeNode : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
+        bringIntoView { Rect(Offset.Zero, requireLayoutCoordinates().size.toSize()) }
+    }
+}
+
+/** Height of the status bar; 0 on a TV. */
+@Composable
+fun statusBarHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
 /** Pill toggle (filters, letters, track choices): white when selected, as in the web panel. */
 @Composable

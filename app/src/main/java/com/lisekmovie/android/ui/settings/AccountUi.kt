@@ -2,8 +2,6 @@ package com.lisekmovie.android.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
@@ -26,10 +24,6 @@ import com.lisekmovie.android.R
 import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.LoginResponse
-import com.lisekmovie.android.data.PlaybackPrefs
-import com.lisekmovie.android.data.SubtitleMode
-import com.lisekmovie.android.data.SubtitleSize
-import com.lisekmovie.android.player.Quality
 import com.lisekmovie.android.ui.components.ChoiceChip
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
@@ -157,81 +151,6 @@ fun AccountSection(app: LisekApp, firstModifier: Modifier = Modifier) {
         } else {
             LisekButton(stringResource(R.string.password_change), onClick = { changing = true; changed = false }, primary = false)
             if (changed) Text(stringResource(R.string.password_changed), color = Tokens.Success, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-/** Playback: languages, subtitles, quality and autoplay, as on desktop. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun PlaybackSection(app: LisekApp, firstModifier: Modifier = Modifier) {
-    val prefs by app.playback.value.collectAsState()
-    val context = LocalContext.current
-    var quality by remember { mutableStateOf(Quality.saved(context)) }
-    val store = app.playback
-
-    @Composable
-    fun <T> Choices(title: String, options: List<Pair<T, String>>, current: T, onPick: (T) -> Unit) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SettingLabel(title)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                options.forEach { (value, name) -> ChoiceChip(name, value == current, { onPick(value) }) }
-            }
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        SettingsSection(stringResource(R.string.settings_playback))
-        LisekTextField(
-            prefs.audioLanguages,
-            { v -> store.update { it.copy(audioLanguages = v) } },
-            stringResource(R.string.settings_audio_languages),
-            firstModifier.fillMaxWidth(),
-            placeholder = PlaybackPrefs.DEFAULT_LANGUAGES,
-        )
-        LisekTextField(
-            prefs.subtitleLanguages,
-            { v -> store.update { it.copy(subtitleLanguages = v) } },
-            stringResource(R.string.settings_subtitle_languages),
-            Modifier.fillMaxWidth(),
-            placeholder = PlaybackPrefs.DEFAULT_LANGUAGES,
-            imeAction = ImeAction.Done,
-        )
-        Text(stringResource(R.string.settings_languages_hint), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted)
-        Choices(
-            stringResource(R.string.settings_subtitles),
-            listOf(
-                SubtitleMode.Auto to stringResource(R.string.subs_auto),
-                SubtitleMode.Always to stringResource(R.string.subs_always),
-                SubtitleMode.ForcedOnly to stringResource(R.string.subs_forced),
-                SubtitleMode.Off to stringResource(R.string.subs_off),
-            ),
-            prefs.subtitleMode,
-        ) { v -> store.update { it.copy(subtitleMode = v) } }
-        Choices(
-            stringResource(R.string.settings_subtitle_size),
-            listOf(
-                SubtitleSize.Small to stringResource(R.string.subs_small),
-                SubtitleSize.Medium to stringResource(R.string.subs_medium),
-                SubtitleSize.Large to stringResource(R.string.subs_large),
-            ),
-            prefs.subtitleSize,
-        ) { v -> store.update { it.copy(subtitleSize = v) } }
-        Choices(
-            stringResource(R.string.settings_subtitle_background),
-            PlaybackPrefs.BACKGROUNDS.map { it to "$it%" },
-            prefs.subtitleBackground,
-        ) { v -> store.update { it.copy(subtitleBackground = v) } }
-        Choices(
-            stringResource(R.string.settings_quality),
-            Quality.entries.map { it to if (it == Quality.Original) stringResource(R.string.quality_original) else it.id },
-            quality,
-        ) { v ->
-            Quality.save(context, v)
-            quality = v
-        }
-        SettingsToggle(stringResource(R.string.settings_autoplay_next), null, prefs.autoplayNext) {
-            store.update { it.copy(autoplayNext = !it.autoplayNext) }
         }
     }
 }

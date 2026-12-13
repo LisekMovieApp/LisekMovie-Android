@@ -61,13 +61,13 @@ fun SettingsScreen(app: LisekApp, onBack: () -> Unit) {
         ) {
             item { PageHeader(stringResource(R.string.settings_title), onBack) }
             item { AccountSection(app, Modifier.focusRequester(firstFocus)) }
-            item { PlaybackSection(app, if (signedIn) Modifier else Modifier.focusRequester(firstFocus)) }
             item { SettingsSection(stringResource(R.string.settings_updates)) }
             item {
                 SettingsToggle(
                     title = stringResource(R.string.settings_check_updates),
                     hint = null,
                     checked = check,
+                    modifier = if (signedIn) Modifier else Modifier.focusRequester(firstFocus),
                 ) {
                     settings.setCheckUpdates(!check)
                     updater.applySettings()

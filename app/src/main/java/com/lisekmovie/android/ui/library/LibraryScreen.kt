@@ -49,6 +49,7 @@ import com.lisekmovie.android.data.Library
 import com.lisekmovie.android.data.LibrarySort
 import com.lisekmovie.android.data.MediaItem
 import com.lisekmovie.android.ui.components.ErrorState
+import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.Loading
 import com.lisekmovie.android.ui.components.PosterCard
@@ -351,10 +352,11 @@ private fun LibraryRows(app: LisekApp, rows: Map<LibraryRow, List<MediaItem>>, n
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(if (dimens.isTv) 16.dp else 8.dp)) {
             lazyItems(items, key = { it.id }) { item ->
-                PosterCard(
-                    imageUrl = app.api.absolute(item.posterUrl),
+                LandscapeCard(
+                    imageUrl = app.api.absolute(item.backdropUrl.ifBlank { item.posterUrl }),
                     title = item.title,
-                    subtitle = item.year?.toString(),
+                    caption = item.year?.toString(),
+                    progress = null,
                     onClick = { if (item.isCollection) nav.collection(item.id) else nav.details(item.id) },
                 )
             }

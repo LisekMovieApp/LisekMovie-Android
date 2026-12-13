@@ -39,6 +39,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.lisekmovie.android.LisekApp
@@ -129,14 +130,14 @@ internal fun AccountHeader(app: LisekApp, session: Session) {
 
 /** A round account picture; without one, the first letter of the name on gold (web Avatar.svelte). */
 @Composable
-private fun Avatar(username: String, url: String?) {
+internal fun Avatar(username: String, url: String?, size: Dp = 64.dp) {
     Box(
-        Modifier.size(64.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Tokens.Gold, Tokens.GoldDim))),
+        Modifier.size(size).clip(CircleShape).background(Brush.linearGradient(listOf(Tokens.Gold, Tokens.GoldDim))),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             (username.trim().firstOrNull() ?: '?').uppercase(),
-            style = MaterialTheme.typography.titleLarge,
+            style = if (size < 48.dp) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             color = Tokens.OnGold,
         )

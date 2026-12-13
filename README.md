@@ -53,7 +53,7 @@ After that the app updates itself (see "In-app updates").
   online/offline and version, "connect to the last server automatically".
 - Sign in per server; the session token is encrypted with the Android Keystore. Passwords
   are never stored. An expired session opens the login form again.
-- Home like the web panel: hero, continue watching, continue listening, continue reading,
+- Home like the web panel: hero with five titles in turn, continue watching, continue listening, continue reading,
   Top 10, recently added, recommended, popular.
 - Library grid (films, series) with sorting, paging, an A–Z jump bar and a title filter;
   rows (recently added, collections, recommended, popular) and shuffle.
@@ -70,12 +70,11 @@ After that the app updates itself (see "In-app updates").
   locators as the web reader; PDF and others open in the system viewer.
 - Search, My list, person pages, collections, live TV with the programme guide.
 - Player (Media3 ExoPlayer): direct play with seeking, HLS when the server transcodes,
-  quality, external subtitles (WebVTT) plus embedded audio/subtitle tracks from the player's
-  track menu, progress reports (`play`, `pause`, `seek`, heartbeat, `stop`, `ended`),
+  the web player's controls for touch and for a remote (double tap or Left/Right to jump 10 s),
+  panels for audio, subtitles, quality, subtitle size and background, and speed, progress reports (`play`, `pause`, `seek`, heartbeat, `stop`, `ended`),
   next-episode countdown, seek-bar thumbnails (trickplay), Picture-in-Picture on phones,
   remote and media keys.
-- Settings: playback (audio and subtitle languages, subtitle mode, size and background,
-  quality, autoplay), account (picture, interface language, password change, link to the
+- Settings: account (picture, interface language, password change, link to the
   admin panel for administrators), update check and
   download (see "In-app updates"), app version.
 - Search with voice input (microphone button, system search, the TV remote's voice key).

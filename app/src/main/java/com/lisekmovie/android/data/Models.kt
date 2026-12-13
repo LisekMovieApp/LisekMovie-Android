@@ -383,6 +383,9 @@ data class ProgressAck(
 data class NextEpisode(
     val id: String = "",
     val title: String? = null,
+    val season: Int? = null,
+    val episode: Int? = null,
+    @SerialName("backdrop_url") val backdropUrl: String = "",
 )
 
 // ---- search, people, collections, my list (/api/search, /api/people, ...) -----

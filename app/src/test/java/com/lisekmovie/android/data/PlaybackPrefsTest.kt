@@ -13,12 +13,6 @@ class PlaybackPrefsTest {
     )
 
     @Test
-    fun languageListIsCleaned() {
-        assertEquals(listOf("pol", "eng", "de"), PlaybackPrefs.languageList(" pol, ENG;de ,,x1"))
-        assertTrue(PlaybackPrefs.languageList("").isEmpty())
-    }
-
-    @Test
     fun sameLanguageAcrossCodeForms() {
         assertTrue(PlaybackPrefs.sameLanguage("pol", "pl"))
         assertTrue(PlaybackPrefs.sameLanguage("pl-PL", "pol"))
@@ -28,14 +22,14 @@ class PlaybackPrefsTest {
 
     @Test
     fun picksFirstPreferredAudio() {
-        assertEquals(2, PlaybackPrefs(audioLanguages = "pol,eng").pickAudio(tracks, selected = 1))
+        assertEquals(2, PlaybackPrefs.pickAudio(tracks, selected = 1, wanted = listOf("pol", "eng")))
         // The server's choice already speaks the first language: keep it.
-        assertNull(PlaybackPrefs(audioLanguages = "eng,pol").pickAudio(tracks, selected = 1))
-        assertEquals(3, PlaybackPrefs(audioLanguages = "de").pickAudio(tracks, selected = null))
+        assertNull(PlaybackPrefs.pickAudio(tracks, selected = 1, wanted = listOf("eng", "pol")))
+        assertEquals(3, PlaybackPrefs.pickAudio(tracks, selected = null, wanted = listOf("de")))
         // Nothing preferred in the file, or no list: the server decides.
-        assertNull(PlaybackPrefs(audioLanguages = "fra").pickAudio(tracks, selected = 1))
-        assertNull(PlaybackPrefs(audioLanguages = "").pickAudio(tracks, selected = 1))
-        assertNull(PlaybackPrefs(audioLanguages = "pol").pickAudio(tracks.take(1), selected = 1))
+        assertNull(PlaybackPrefs.pickAudio(tracks, selected = 1, wanted = listOf("fra")))
+        assertNull(PlaybackPrefs.pickAudio(tracks, selected = 1, wanted = emptyList()))
+        assertNull(PlaybackPrefs.pickAudio(tracks.take(1), selected = 1, wanted = listOf("pol")))
     }
 
     @Test
