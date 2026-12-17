@@ -391,4 +391,32 @@
     <string name="player_mbps">%1$s Mb/s</string>
     <string name="player_subtitle_size">Subtitle size</string>
     <string name="player_subtitle_background">Subtitle background</string>
+
+    <!-- Report a problem (Settings) -->
+    <string name="report_title">Report a problem</string>
+    <string name="report_intro">Something not working? Describe what happened. The report goes to your server\'s administrator.</string>
+    <string name="report_open">Report a problem</string>
+    <string name="report_category">What it is about</string>
+    <string name="report_cat_playback">Playback</string>
+    <string name="report_cat_ui">Look and behaviour</string>
+    <string name="report_cat_account">Account and sign-in</string>
+    <string name="report_cat_downloads">Downloads</string>
+    <string name="report_cat_other">Other</string>
+    <string name="report_description">Description</string>
+    <string name="report_placeholder">E.g. I start episode 3 and after 10 minutes the picture freezes.</string>
+    <string name="report_attach_log">Attach the app log</string>
+    <string name="report_privacy">The report includes the app version, the system, the device model and (if switched on) the last log entries. Passwords and tokens are removed from the log before sending.</string>
+    <string name="report_add_picture">Attach a picture</string>
+    <string name="report_picture_added">Picture attached (%1$d KB)</string>
+    <string name="report_remove_picture">Remove picture</string>
+    <string name="report_picture_invalid">This picture cannot be read.</string>
+    <string name="report_picture_too_large">The picture is too large.</string>
+    <string name="report_send">Send report</string>
+    <string name="report_sending">Sending…</string>
+    <string name="report_empty">Describe the problem.</string>
+    <string name="report_too_long">The description is too long (5000 characters at most).</string>
+    <string name="report_thanks">Thank you! The report was sent.</string>
+    <string name="report_rate_limited">Many reports were sent already. Try again later.</string>
+    <string name="report_unreachable">The server cannot be reached. Your text is kept: try again later.</string>
+    <string name="report_failed">The report could not be sent. Try again later.</string>
 </resources>

@@ -156,10 +156,10 @@ private fun avatarError(e: Throwable): Int = when {
  * A picked photo as an upright JPEG the server accepts. Phones also keep photos as HEIC, which
  * it does not read, and full-size photos can be over its limit.
  */
-private suspend fun readPicture(context: Context, uri: Uri): ByteArray = withContext(Dispatchers.IO) {
+internal suspend fun readPicture(context: Context, uri: Uri, side: Int = AVATAR_SIDE): ByteArray = withContext(Dispatchers.IO) {
     val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-            val scale = AVATAR_SIDE.toFloat() / max(info.size.width, info.size.height)
+            val scale = side.toFloat() / max(info.size.width, info.size.height)
             if (scale < 1f) {
                 decoder.setTargetSize(
                     (info.size.width * scale).toInt().coerceAtLeast(1),
@@ -169,7 +169,7 @@ private suspend fun readPicture(context: Context, uri: Uri): ByteArray = withCon
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
     } else {
-        decodeOld(context, uri)
+        decodeOld(context, uri, side)
     }
     ByteArrayOutputStream().use { out ->
         bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
@@ -178,14 +178,14 @@ private suspend fun readPicture(context: Context, uri: Uri): ByteArray = withCon
 }
 
 /** Before Android 9: the size and the rotation of the photo are handled by hand. */
-private fun decodeOld(context: Context, uri: Uri): Bitmap {
+private fun decodeOld(context: Context, uri: Uri, side: Int): Bitmap {
     fun <T> read(block: (InputStream) -> T): T =
         (context.contentResolver.openInputStream(uri) ?: throw IOException("no picture")).use(block)
 
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     read { BitmapFactory.decodeStream(it, null, bounds) }
     var sample = 1
-    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= AVATAR_SIDE) sample *= 2
+    while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= side) sample *= 2
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
     val bitmap = read { BitmapFactory.decodeStream(it, null, options) } ?: throw IOException("not a picture")
     val degrees = when (read { ExifInterface(it) }.getAttributeInt(ExifInterface.TAG_ORIENTATION, 0)) {

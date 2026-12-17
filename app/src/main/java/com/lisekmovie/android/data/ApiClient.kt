@@ -190,6 +190,46 @@ class ApiClient(
     suspend fun uploadAvatar(image: ByteArray, mime: String): String? =
         send("POST", "api/users/me/avatar", AvatarResponse.serializer(), image.toRequestBody(mime.toMediaType())).avatarUrl
 
+    /**
+     * The server's feature flags from `/api/client/hello` (empty for servers without it).
+     * Asked once per server address.
+     */
+    suspend fun features(): List<String> {
+        val base = session()?.baseUrl ?: return emptyList()
+        featureCache[base.toString()]?.let { return it }
+        val features = try {
+            val hello = call(Request.Builder().url(join(base, "api/client/hello")).build(), ClientHello.serializer(), authed = false)
+            if (hello.product == "lisek-server") hello.features else emptyList()
+        } catch (e: ApiException) {
+            // Older servers: 404, or the web panel's page instead of JSON. Others: ask again later.
+            if (e.status == 0 || e.status >= 500) return emptyList()
+            emptyList()
+        }
+        featureCache[base.toString()] = features
+        return features
+    }
+
+    private val featureCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    /** `POST /api/reports`: a bug report with an optional picture (feature `bug_reports`). */
+    suspend fun sendBugReport(report: BugReportRequest, screenshot: ByteArray?, screenshotType: String?): BugReportCreated {
+        val body = okhttp3.MultipartBody.Builder()
+            .setType(okhttp3.MultipartBody.FORM)
+            .addPart(
+                okhttp3.Headers.headersOf("Content-Disposition", "form-data; name=\"report\""),
+                json.encodeToString(BugReportRequest.serializer(), report).toRequestBody(JSON),
+            )
+        if (screenshot != null && screenshotType != null) {
+            val extension = when (screenshotType) {
+                "image/jpeg" -> "jpg"
+                "image/webp" -> "webp"
+                else -> "png"
+            }
+            body.addFormDataPart("screenshot", "screenshot.$extension", screenshot.toRequestBody(screenshotType.toMediaType()))
+        }
+        return send("POST", "api/reports", BugReportCreated.serializer(), body.build())
+    }
+
     suspend fun deleteAvatar() {
         send("DELETE", "api/users/me/avatar", JsonElement.serializer().nullable, null)
     }

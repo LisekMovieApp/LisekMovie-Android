@@ -388,4 +388,32 @@
     <string name="player_mbps">%1$s Mb/s</string>
     <string name="player_subtitle_size">Rozmiar napisów</string>
     <string name="player_subtitle_background">Tło napisów</string>
+
+    <!-- Report a problem (Settings) -->
+    <string name="report_title">Zgłoś problem</string>
+    <string name="report_intro">Coś nie działa? Opisz, co się stało. Zgłoszenie trafi do administratora Twojego serwera.</string>
+    <string name="report_open">Zgłoś problem</string>
+    <string name="report_category">Czego dotyczy</string>
+    <string name="report_cat_playback">Odtwarzanie</string>
+    <string name="report_cat_ui">Wygląd i działanie</string>
+    <string name="report_cat_account">Konto i logowanie</string>
+    <string name="report_cat_downloads">Pobrane</string>
+    <string name="report_cat_other">Inne</string>
+    <string name="report_description">Opis</string>
+    <string name="report_placeholder">Np. włączam odcinek 3, po 10 minutach obraz się zatrzymuje.</string>
+    <string name="report_attach_log">Dołącz dziennik aplikacji</string>
+    <string name="report_privacy">Razem ze zgłoszeniem wysyłane są: wersja aplikacji, system, model urządzenia i (jeśli włączone) ostatnie wpisy dziennika. Hasła i tokeny są usuwane z dziennika przed wysłaniem.</string>
+    <string name="report_add_picture">Dołącz obraz</string>
+    <string name="report_picture_added">Obraz dołączony (%1$d KB)</string>
+    <string name="report_remove_picture">Usuń obraz</string>
+    <string name="report_picture_invalid">Nie można odczytać tego obrazu.</string>
+    <string name="report_picture_too_large">Obraz jest za duży.</string>
+    <string name="report_send">Wyślij zgłoszenie</string>
+    <string name="report_sending">Wysyłanie…</string>
+    <string name="report_empty">Opisz problem.</string>
+    <string name="report_too_long">Opis jest za długi (najwyżej 5000 znaków).</string>
+    <string name="report_thanks">Dziękujemy! Zgłoszenie zostało wysłane.</string>
+    <string name="report_rate_limited">Wysłano już dużo zgłoszeń. Spróbuj ponownie później.</string>
+    <string name="report_unreachable">Brak połączenia z serwerem. Tekst został zachowany: spróbuj ponownie później.</string>
+    <string name="report_failed">Nie udało się wysłać zgłoszenia. Spróbuj ponownie później.</string>
 </resources>

@@ -61,6 +61,7 @@ fun SettingsScreen(app: LisekApp, onBack: () -> Unit) {
         ) {
             item { PageHeader(stringResource(R.string.settings_title), onBack) }
             item { AccountSection(app, Modifier.focusRequester(firstFocus)) }
+            item { ReportSection(app) }
             item { SettingsSection(stringResource(R.string.settings_updates)) }
             item {
                 SettingsToggle(

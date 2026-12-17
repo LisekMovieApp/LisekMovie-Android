@@ -61,6 +61,8 @@ fun LisekTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
     onDone: () -> Unit = {},
+    /** More than 1: a multi-line field at least this many lines high. */
+    lines: Int = 1,
 ) {
     val tv = LocalDimens.current.isTv
     val keyboard = LocalSoftwareKeyboardController.current
@@ -185,7 +187,8 @@ fun LisekTextField(
         },
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it, color = Tokens.TextSubtle) } },
-        singleLine = true,
+        singleLine = lines <= 1,
+        minLines = lines,
         readOnly = !editing,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(
