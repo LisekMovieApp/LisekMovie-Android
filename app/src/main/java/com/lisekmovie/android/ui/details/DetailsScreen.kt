@@ -158,6 +158,10 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
             // Overview and facts (web: tagline, overview, then a dl of genres, director, writers, studios).
             item {
                 Column(Modifier.padding(horizontal = dimens.pageX, vertical = 20.dp).widthIn(max = 900.dp)) {
+                    details?.tagline?.takeIf { !dimens.isTv && it.isNotBlank() }?.let {
+                        Text(it, style = MaterialTheme.typography.bodyLarge, color = Tokens.TextPrimary, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(12.dp))
+                    }
                     item.overview?.takeIf { it.isNotBlank() }?.let {
                         Text(it, style = MaterialTheme.typography.bodyMedium, color = Tokens.TextBody, lineHeight = MaterialTheme.typography.bodyLarge.lineHeight)
                         Spacer(Modifier.height(16.dp))

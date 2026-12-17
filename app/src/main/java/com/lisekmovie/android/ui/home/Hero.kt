@@ -100,6 +100,7 @@ internal fun Hero(
     app: LisekApp,
     slides: List<MediaItem>,
     playFocus: FocusRequester,
+    infoFocus: FocusRequester,
     statusBar: Dp,
     onPlay: (MediaItem) -> Unit,
     onInfo: (MediaItem) -> Unit,
@@ -111,25 +112,30 @@ internal fun Hero(
         dimens.isTv -> 400.dp
         // Shorter than the screen, so the first row shows under it.
         landscape -> (screen.screenHeightDp * 0.9f).coerceAtLeast(300f).dp
-        else -> (screen.screenHeightDp * 0.7f).coerceIn(440f, 640f).dp
+        // Reserve space for the first row and for the gap below the banner.
+        else -> (screen.screenHeightDp * 0.78f - 112f).coerceIn(420f, 690f).dp
     } + statusBar
 
     var index by rememberSaveable { mutableIntStateOf(0) }
     var stopped by rememberSaveable { mutableStateOf(false) }
     var dotsFocused by remember { mutableStateOf(false) }
+    var infoFocused by remember { mutableStateOf(false) }
     var touched by remember { mutableIntStateOf(0) }
     val current = index.coerceIn(slides.indices)
     fun show(i: Int) {
         index = (i + slides.size) % slides.size
         touched++
+        stopped = true
     }
     val context = LocalContext.current
     val animations = remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }
     val resumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value.isAtLeast(Lifecycle.State.RESUMED)
-    LaunchedEffect(current, touched, stopped, dotsFocused, resumed, slides.size) {
-        if (slides.size < 2 || stopped || dotsFocused || !resumed || !animations) return@LaunchedEffect
+    // Keep the selected film stable while a TV viewer decides whether to open it.
+    val browsing = dotsFocused || (dimens.isTv && infoFocused)
+    LaunchedEffect(current, touched, stopped, browsing, resumed, slides.size) {
+        if (slides.size < 2 || stopped || browsing || !resumed || !animations) return@LaunchedEffect
         delay(HERO_ROTATE_MS)
         index = (current + 1) % slides.size
     }
@@ -163,7 +169,7 @@ internal fun Hero(
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xBF000000), 0.3f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.5f to Color(0x59000000), 1f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Tokens.Base)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 0.75f to Color(0x99000000), 1f to Tokens.Base)))
         Column(
             Modifier
                 .align(Alignment.BottomStart)
@@ -176,7 +182,11 @@ internal fun Hero(
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HeroButton(stringResource(R.string.play), R.drawable.ic_play, true, { onPlay(slides[current]) }, Modifier.focusRequester(playFocus))
-                HeroButton(stringResource(R.string.more_info), R.drawable.ic_info, false, { onInfo(slides[current]) })
+                HeroButton(
+                    stringResource(R.string.more_info), R.drawable.ic_info, false,
+                    { onInfo(slides[current]) },
+                    Modifier.focusRequester(infoFocus).onFocusChanged { infoFocused = it.isFocused },
+                )
             }
         }
         if (slides.size > 1) {
@@ -279,7 +289,7 @@ private fun HeroPause(stopped: Boolean, onClick: () -> Unit) {
     ) {
         Box(
             Modifier
-                .size(30.dp)
+                .size(32.dp)
                 .background(Color(0x66000000), CircleShape)
                 .border(if (focused) 2.dp else 1.dp, if (focused) Tokens.Gold else Color.White.copy(alpha = 0.3f), CircleShape),
             contentAlignment = Alignment.Center,
@@ -302,7 +312,7 @@ private fun HeroPause(stopped: Boolean, onClick: () -> Unit) {
 private fun HeroDot(selected: Boolean, label: String, onShow: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val width by animateDpAsState(if (selected) 28.dp else 12.dp, label = "dot")
+    val width by animateDpAsState(if (selected) 32.dp else 12.dp, label = "dot")
     Box(
         Modifier
             .clickable(interactionSource = interaction, indication = null, onClick = onShow)

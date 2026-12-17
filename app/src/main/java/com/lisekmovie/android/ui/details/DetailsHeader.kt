@@ -85,10 +85,10 @@ internal fun DetailsHeader(
     val details = data.details
     val state = data.state
     val resumable = !item.isSeries && state?.inProgress == true
-    val band = (if (dimens.isTv) 190.dp else 250.dp) + statusBar
+    val band = (if (dimens.isTv) 190.dp else 240.dp) + statusBar
     // How far the poster reaches up into the band.
-    val overlap = 110.dp
-    val posterWidth = if (dimens.isTv) 180.dp else 150.dp
+    val overlap = if (dimens.isTv) 110.dp else 112.dp
+    val posterWidth = if (dimens.isTv) 180.dp else 160.dp
 
     Box(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(band)) {
@@ -141,7 +141,7 @@ internal fun DetailsHeader(
             val align = if (dimens.isTv) TextAlign.Start else TextAlign.Center
             Column(modifier, horizontalAlignment = side) {
                 Text(item.title, style = MaterialTheme.typography.headlineMedium, color = Color.White, textAlign = align)
-                details?.tagline?.takeIf { it.isNotBlank() }?.let {
+                details?.tagline?.takeIf { dimens.isTv && it.isNotBlank() }?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = Tokens.TextBody, fontWeight = FontWeight.SemiBold, textAlign = align)
                 }
                 Spacer(Modifier.height(10.dp))
@@ -300,7 +300,7 @@ private fun DetailsActions(
 private fun PlayRound(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
         modifier
-            .size(58.dp)
+            .size(if (LocalDimens.current.isTv) 58.dp else 48.dp)
             .focusCard(onClick, shape = CircleShape, focusScale = 1.1f, ring = Color.White)
             .background(Tokens.Gold),
         contentAlignment = Alignment.Center,
@@ -361,7 +361,7 @@ private fun Chip(text: String, gold: Boolean = false) {
             .background(if (gold) Color.Transparent else Tokens.White10)
             .padding(horizontal = 8.dp, vertical = 2.dp),
         color = if (gold) Tokens.Gold else Tokens.TextSecondary,
-        style = MaterialTheme.typography.bodySmall,
+        style = if (LocalDimens.current.isTv) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
         fontWeight = if (gold) FontWeight.SemiBold else FontWeight.Normal,
     )
 }

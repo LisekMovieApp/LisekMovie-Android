@@ -1,5 +1,6 @@
 package com.lisekmovie.android.data
 
+import kotlin.math.roundToInt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -115,7 +116,7 @@ data class WatchState(
         }
 
     val minutesLeft: Int
-        get() = (((durationSeconds ?: 0.0) - positionSeconds) / 60.0).toInt().coerceAtLeast(1)
+        get() = (((durationSeconds ?: 0.0) - positionSeconds) / 60.0).roundToInt().coerceAtLeast(1)
 }
 
 @Serializable

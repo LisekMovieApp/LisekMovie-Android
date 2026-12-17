@@ -1,5 +1,8 @@
 package com.lisekmovie.android.ui.details
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,6 +28,7 @@ import com.lisekmovie.android.data.ItemDetails
 import com.lisekmovie.android.player.label
 import com.lisekmovie.android.ui.components.ChoiceChip
 import com.lisekmovie.android.ui.components.LisekButton
+import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
 
 /**
@@ -45,7 +49,9 @@ fun StreamPicker(
 ) {
     val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf<String?>(null) }
-    if (details.video == null && details.audioTracks.isEmpty()) return
+    if (details.video == null && details.audioTracks.isEmpty() && details.subtitleTracks.isEmpty()) return
+    val field = if (LocalDimens.current.isTv) Modifier else Modifier
+        .fillMaxWidth().heightIn(min = 44.dp).background(Tokens.White10, Tokens.RadiusMd)
     Column(modifier.widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         details.video?.label?.takeIf { it.isNotBlank() }?.let { label ->
             PickerRow(stringResource(R.string.pick_video)) {
@@ -56,7 +62,7 @@ fun StreamPicker(
             val auto = stringResource(R.string.pick_audio_auto)
             val current = details.audioTracks.firstOrNull { it.index == audio }?.label(context) ?: auto
             PickerRow(stringResource(R.string.audio_track)) {
-                LisekButton(current, { open = if (open == "audio") null else "audio" }, primary = false)
+                LisekButton(current, { open = if (open == "audio") null else "audio" }, modifier = field, primary = false)
             }
             if (open == "audio") {
                 Options {
@@ -76,7 +82,7 @@ fun StreamPicker(
                 else -> details.subtitleTracks.firstOrNull { it.id == subtitle }?.label(context) ?: auto
             }
             PickerRow(stringResource(R.string.pick_subtitles)) {
-                LisekButton(current, { open = if (open == "subs") null else "subs" }, primary = false)
+                LisekButton(current, { open = if (open == "subs") null else "subs" }, modifier = field, primary = false)
             }
             if (open == "subs") {
                 Options {

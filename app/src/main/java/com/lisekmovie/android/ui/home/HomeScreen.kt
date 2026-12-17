@@ -20,6 +20,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -138,8 +140,12 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
     val dimens = LocalDimens.current
     val listState = rememberLazyListState()
     val heroFocus = remember { FocusRequester() }
+    val infoFocus = remember { FocusRequester() }
+    val returnToInfo = rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        runCatching { heroFocus.requestFocus() }
+        val target = if (dimens.isTv && returnToInfo.value) infoFocus else heroFocus
+        runCatching { target.requestFocus() }
+        returnToInfo.value = false
         // Focusing Play may scroll the page a little; it should open at its top.
         delay(300)
         if (listState.firstVisibleItemIndex == 0) listState.scrollToItem(0)
@@ -161,9 +167,13 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                             app = app,
                             slides = slides,
                             playFocus = heroFocus,
+                            infoFocus = infoFocus,
                             statusBar = top,
                             onPlay = { if (it.isSeries) nav.details(it.id) else nav.play(it.id, false) },
-                            onInfo = { nav.details(it.id) },
+                            onInfo = {
+                                returnToInfo.value = dimens.isTv
+                                nav.details(it.id)
+                            },
                         )
                         // TV: the bar scrolls away with the hero, so the D-pad never moves under it.
                         if (dimens.isTv) topBar(Modifier)
@@ -209,18 +219,9 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                     }
                 }
             }
-            val top10 = clean(data.feed.top10)
-            if (top10.isNotEmpty()) {
-                item {
-                    MediaRow(stringResource(R.string.row_top10)) {
-                        itemsIndexed(top10, key = { _, it -> it.id }) { index, item ->
-                            Top10Card(index + 1, app.api.absolute(item.posterUrl), item.title) { open(item) }
-                        }
-                    }
-                }
-            }
             val rows = listOf(
                 R.string.row_recently_added to clean(data.feed.recentlyAdded),
+                R.string.row_top10 to clean(data.feed.top10),
                 R.string.row_recommended to clean(data.feed.recommended),
                 R.string.row_popular to clean(data.feed.popular),
             )
@@ -228,7 +229,11 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                 if (rowItems.isEmpty()) continue
                 item(key = title) {
                     MediaRow(stringResource(title)) {
-                        items(rowItems, key = { it.id }) { item ->
+                        if (title == R.string.row_top10) {
+                            itemsIndexed(rowItems, key = { _, it -> it.id }) { index, item ->
+                                Top10Card(index + 1, app.api.absolute(item.posterUrl), item.title) { open(item) }
+                            }
+                        } else items(rowItems, key = { it.id }) { item ->
                             LandscapeCard(
                                 imageUrl = app.api.absolute(item.backdropUrl.ifBlank { item.posterUrl }),
                                 title = item.title,
@@ -241,7 +246,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                     }
                 }
             }
-            if (slides.isEmpty() && top10.isEmpty()) {
+            if (slides.isEmpty() && rows.all { it.second.isEmpty() }) {
                 item {
                     Text(
                         stringResource(R.string.empty_library),
