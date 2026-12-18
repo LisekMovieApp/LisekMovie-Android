@@ -126,11 +126,11 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
     var notice by mutableStateOf<String?>(null)
     private var noticeJob: Job? = null
 
-    /** Playback statistics: shown, and their lines (label, value). */
-    var statsShown by mutableStateOf(false)
+    /** Playback statistics: off, the one-line bar or the full panel, and what they show. */
+    var statsLevel by mutableStateOf(StatsLevel.Off)
         private set
-    var stats by mutableStateOf<List<Pair<String, String>>>(emptyList())
-    var onStats: () -> List<Pair<String, String>> = { emptyList() }
+    var stats by mutableStateOf<PlaybackStats?>(null)
+    var onStats: () -> PlaybackStats? = { null }
     private var statsJob: Job? = null
 
     fun showNotice(text: String) {
@@ -142,14 +142,24 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
         }
     }
 
-    fun toggleStats() {
-        statsShown = !statsShown
+    /** Info key or I: off, bar, full panel, off. */
+    fun cycleStats() = showStats(StatsLevel.entries[(statsLevel.ordinal + 1) % StatsLevel.entries.size])
+
+    /** The settings panel's switch: the full panel, shown once the settings close. */
+    fun toggleStatsFromMenu() {
+        showStats(if (statsLevel == StatsLevel.Off) StatsLevel.Full else StatsLevel.Off)
+        if (statsLevel != StatsLevel.Off) open(null)
+    }
+
+    private fun showStats(level: StatsLevel) {
+        statsLevel = level
         statsJob?.cancel()
-        if (!statsShown) return
+        if (level == StatsLevel.Off) return
+        stats = onStats()
         statsJob = scope.launch {
-            while (statsShown) {
-                stats = onStats()
+            while (statsLevel != StatsLevel.Off) {
                 delay(1_000)
+                stats = onStats()
             }
         }
     }
@@ -396,7 +406,7 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
             }
             // The remote's Info button, or I on a keyboard.
             KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_I -> {
-                if (down && event.repeatCount == 0) toggleStats()
+                if (down && event.repeatCount == 0) cycleStats()
                 return true
             }
         }

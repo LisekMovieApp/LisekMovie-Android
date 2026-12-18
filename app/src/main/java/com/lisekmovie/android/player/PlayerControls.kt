@@ -146,8 +146,8 @@ internal fun PlayerControls(ui: PlayerUi, onBack: () -> Unit) {
             PlayerPanel(ui, last)
         }
         ui.nextCard?.let { NextUp(ui, it, Modifier.align(Alignment.BottomEnd)) }
-        if (ui.statsShown && ui.stats.isNotEmpty()) StatsBox(ui.stats, Modifier.align(Alignment.TopStart))
-        ui.notice?.let { Notice(it, Modifier.align(Alignment.TopCenter)) }
+        Stats(ui, shown)
+        TopMessages(ui, shown, Modifier.align(Alignment.TopCenter))
         ui.reconnecting?.let { (title, attempt) -> Reconnecting(title, attempt) }
     }
 }
@@ -168,38 +168,60 @@ private fun Reconnecting(title: String, attempt: String) {
     }
 }
 
+/**
+ * The statistics bar and a short notice, one under the other at the top: under the
+ * title while the controls show, at the edge of the picture otherwise.
+ */
 @Composable
-private fun Notice(text: String, modifier: Modifier) {
+private fun TopMessages(ui: PlayerUi, shown: Boolean, modifier: Modifier) {
+    val stats = ui.stats?.takeIf { ui.statsLevel == StatsLevel.Bar && ui.menu == null }
+    if (stats == null && ui.notice == null) return
+    Column(
+        modifier
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .padding(top = if (shown) 88.dp else if (ui.isTv) 27.dp else 12.dp, start = 24.dp, end = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        stats?.let { StatsBar(it, ui.isTv) }
+        ui.notice?.let { Notice(it) }
+    }
+}
+
+@Composable
+private fun Notice(text: String) {
     Text(
         text,
         color = Color.White,
         fontSize = 15.sp,
         textAlign = TextAlign.Center,
-        modifier = modifier
-            .padding(top = 88.dp, start = 24.dp, end = 24.dp)
+        modifier = Modifier
             .background(Color(0xE6141414), RoundedCornerShape(12.dp))
             .padding(horizontal = 18.dp, vertical = 10.dp),
     )
 }
 
+/**
+ * The full statistics. A phone keeps them on the left, clear of the title and the
+ * timeline while those show; a TV on the right, larger. Hidden under an open panel.
+ */
 @Composable
-private fun StatsBox(lines: List<Pair<String, String>>, modifier: Modifier) {
-    Column(
-        modifier
-            .padding(top = 88.dp, start = 24.dp)
-            .widthIn(max = 520.dp)
-            .background(Color(0xE6141414), RoundedCornerShape(12.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+private fun Stats(ui: PlayerUi, shown: Boolean) {
+    val stats = ui.stats ?: return
+    if (ui.statsLevel != StatsLevel.Full || ui.menu != null || ui.reconnecting != null) return
+    Box(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.displayCutout)
+            .padding(
+                start = if (ui.isTv) 48.dp else 24.dp,
+                end = if (ui.isTv) 48.dp else 24.dp,
+                top = if (shown) (if (ui.isTv) 100.dp else 80.dp) else (if (ui.isTv) 27.dp else 12.dp),
+                bottom = if (shown) (if (ui.isTv) 150.dp else 120.dp) else (if (ui.isTv) 27.dp else 12.dp),
+            ),
+        contentAlignment = if (ui.isTv) Alignment.TopEnd else Alignment.TopStart,
     ) {
-        Text(stringResource(R.string.stats_title), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(4.dp))
-        lines.forEach { (label, value) ->
-            Row {
-                Text(label, color = Tokens.TextMuted, fontSize = 13.sp, modifier = Modifier.width(150.dp))
-                Text(value, color = Color.White, fontSize = 13.sp)
-            }
-        }
+        StatsPanel(stats, ui.isTv, Modifier.widthIn(max = if (ui.isTv) 640.dp else 400.dp))
     }
 }
 
