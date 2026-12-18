@@ -36,6 +36,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,6 +73,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -143,6 +146,60 @@ internal fun PlayerControls(ui: PlayerUi, onBack: () -> Unit) {
             PlayerPanel(ui, last)
         }
         ui.nextCard?.let { NextUp(ui, it, Modifier.align(Alignment.BottomEnd)) }
+        if (ui.statsShown && ui.stats.isNotEmpty()) StatsBox(ui.stats, Modifier.align(Alignment.TopStart))
+        ui.notice?.let { Notice(it, Modifier.align(Alignment.TopCenter)) }
+        ui.reconnecting?.let { (title, attempt) -> Reconnecting(title, attempt) }
+    }
+}
+
+/** "Reconnecting…" over a dimmed picture, while the stream is brought back. */
+@Composable
+private fun Reconnecting(title: String, attempt: String) {
+    Column(
+        Modifier.fillMaxSize().background(Color(0x99000000)).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        CircularProgressIndicator(Modifier.size(56.dp), color = Tokens.Gold, trackColor = Color.White.copy(alpha = 0.15f), strokeWidth = 4.dp)
+        Spacer(Modifier.height(20.dp))
+        Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(attempt, color = Tokens.TextBody, fontSize = 15.sp)
+    }
+}
+
+@Composable
+private fun Notice(text: String, modifier: Modifier) {
+    Text(
+        text,
+        color = Color.White,
+        fontSize = 15.sp,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .padding(top = 88.dp, start = 24.dp, end = 24.dp)
+            .background(Color(0xE6141414), RoundedCornerShape(12.dp))
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+    )
+}
+
+@Composable
+private fun StatsBox(lines: List<Pair<String, String>>, modifier: Modifier) {
+    Column(
+        modifier
+            .padding(top = 88.dp, start = 24.dp)
+            .widthIn(max = 520.dp)
+            .background(Color(0xE6141414), RoundedCornerShape(12.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(stringResource(R.string.stats_title), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(4.dp))
+        lines.forEach { (label, value) ->
+            Row {
+                Text(label, color = Tokens.TextMuted, fontSize = 13.sp, modifier = Modifier.width(150.dp))
+                Text(value, color = Color.White, fontSize = 13.sp)
+            }
+        }
     }
 }
 

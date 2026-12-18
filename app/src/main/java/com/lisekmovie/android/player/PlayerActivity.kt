@@ -27,6 +27,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
@@ -37,8 +38,11 @@ import com.lisekmovie.android.data.PlaybackPrefs
 import com.lisekmovie.android.data.PlaybackProgress
 import com.lisekmovie.android.data.StartRequest
 import com.lisekmovie.android.data.StartResponse
+import com.lisekmovie.android.data.isTemporary
+import com.lisekmovie.android.ui.errorMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -95,6 +99,28 @@ class PlayerActivity : ComponentActivity() {
     /** Subtitles picked on the details page: a track id, "" for none; null follows the settings. */
     private var subtitlePick: String? = null
 
+    /** The quality the viewer picked; [quality] may be lower after stalls. */
+    private var chosenQuality = Quality.Original
+
+    /** The viewer picked a quality here: no automatic changes. */
+    private var qualityLocked = false
+
+    /** The last session and where it was, to start again after the stream broke. */
+    private var lastSession: StartResponse? = null
+    private var lastPosition = 0L
+    private var reconnect: Job? = null
+
+    /** Stalls: when recent ones began, the one going on, and when buffering is expected. */
+    private val stalls = ArrayDeque<Long>()
+    private var stallSince: Long? = null
+    private var settledFrom = 0L
+    private var stallWatch: Job? = null
+
+    /** For the statistics. */
+    private var droppedFrames = 0
+    private var decoderName: String? = null
+    private var bandwidth = 0L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A video takes over from the music player (desktop does the same).
@@ -107,9 +133,11 @@ class PlayerActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
         quality = Quality.saved(this)
+        chosenQuality = quality
         ui = PlayerUi(this, app).also {
             it.quality = quality
             it.onQuality = ::changeQuality
+            it.onStats = ::statsLines
             it.onNextDismiss = ::dismissNext
             it.onActivity = { autoAdvances = 0 }
         }
@@ -136,7 +164,7 @@ class PlayerActivity : ComponentActivity() {
                     ),
                 )
             } catch (e: Exception) {
-                fail()
+                fail(e)
                 return@launch
             }
             // No stream picked yet: ask again for the first preferred audio language the file has.
@@ -153,6 +181,144 @@ class PlayerActivity : ComponentActivity() {
             showSession(response)
             play(response)
         }
+    }
+
+    // ---- getting a broken stream back ----------------------------------------------
+
+    /** The stream broke (network, WireGuard, server restart): start again where it stopped. */
+    private fun beginReconnect() {
+        if (reconnect?.isActive == true || isFinishing) return
+        val old = session ?: lastSession ?: return fail()
+        val at = lastPosition / 1000.0
+        heartbeat?.cancel()
+        stopUnplayed(old.copy(positionSeconds = at))
+        session = null
+        stallSince = null
+        stalls.clear()
+        player?.stop()
+        reconnect = lifecycleScope.launch {
+            for (attempt in 1..RECONNECT_ATTEMPTS) {
+                ui.reconnecting = getString(R.string.player_reconnecting) to
+                    getString(R.string.player_reconnect_attempt, attempt, RECONNECT_ATTEMPTS)
+                val wait = RECONNECT_DELAYS[minOf(attempt - 1, RECONNECT_DELAYS.size - 1)] * 1000L
+                // Sooner when the network comes back.
+                kotlinx.coroutines.withTimeoutOrNull(wait) {
+                    com.lisekmovie.android.data.NetworkState.back.first()
+                }
+                val response = try {
+                    app.api.startPlayback(old.itemId, startRequest(startAt = at, startOver = false))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    if (e.isTemporary()) continue
+                    ui.reconnecting = null
+                    return@launch fail(e)
+                }
+                ui.reconnecting = null
+                session = response
+                showSession(response)
+                play(response)
+                ui.showNotice(getString(R.string.player_reconnected))
+                return@launch
+            }
+            ui.reconnecting = null
+            fail()
+        }
+    }
+
+    private fun startRequest(startAt: Double?, startOver: Boolean) = StartRequest(
+        client = Capabilities.detect(this),
+        startPositionSeconds = startAt ?: if (startOver) 0.0 else null,
+        audioStreamIndex = audioIndex,
+        maxHeight = quality.maxHeight,
+        maxBitrateKbps = quality.maxBitrateKbps,
+        subtitle = subtitlePick?.takeIf { it.isNotEmpty() },
+    )
+
+    /** Notes stalls and acts on them once a second while a session plays. */
+    private fun watchStalls() {
+        stallWatch?.cancel()
+        stallWatch = lifecycleScope.launch {
+            while (isActive) {
+                delay(1000)
+                val p = player ?: continue
+                if (p.playbackState != Player.STATE_ENDED && p.currentPosition > 0) lastPosition = p.currentPosition
+                val since = stallSince ?: continue
+                val stalled = System.currentTimeMillis() - since
+                if (stalled >= DEAD_STALL_MS) {
+                    beginReconnect()
+                    continue
+                }
+                if (stalls.size >= STALLS_TO_LOWER || stalled >= LONG_STALL_MS) lowerQuality()
+            }
+        }
+    }
+
+    private fun onBuffering(buffering: Boolean) {
+        val p = player ?: return
+        val now = System.currentTimeMillis()
+        if (!buffering || !p.playWhenReady || session == null) {
+            stallSince = null
+            return
+        }
+        if (stallSince != null || now - settledFrom < SETTLE_MS) return
+        stallSince = now
+        while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
+        stalls.addLast(now)
+    }
+
+    /** One step down after stalls, unless the viewer picked the quality here. */
+    private fun lowerQuality() {
+        if (qualityLocked || session == null) return
+        val offered = Quality.offered(session?.sourceHeight)
+        val lower = offered.dropWhile { it != quality }.drop(1).firstOrNull() ?: return
+        if ((lower.maxHeight ?: Int.MAX_VALUE) < Quality.P480.maxHeight!!) return
+        quality = lower
+        ui.quality = lower
+        ui.showNotice(getString(R.string.player_quality_lowered, lower.id))
+        restart()
+    }
+
+    private fun statsLines(): List<Pair<String, String>> {
+        val lines = mutableListOf<Pair<String, String>>()
+        session?.let { s ->
+            val mode = getString(
+                when (s.mode) {
+                    "direct_play" -> R.string.stats_direct
+                    "remux" -> R.string.stats_remux
+                    else -> R.string.stats_transcode
+                },
+            )
+            lines += getString(R.string.stats_mode) to (if (s.reasons.isEmpty()) mode else "$mode (${s.reasons.joinToString()})")
+            s.delivered?.let { d ->
+                var sent = "${d.videoCodec} ${d.width}×${d.height}"
+                if (d.toneMapped) sent += " · HDR→SDR"
+                d.audioCodec?.let { sent += " · $it" + (d.audioChannels?.let { ch -> " $ch ch" } ?: "") }
+                lines += getString(R.string.stats_sent) to sent
+            }
+        }
+        val label = if (quality == Quality.Original) getString(R.string.quality_original) else quality.id
+        lines += getString(R.string.stream_quality) to
+            (if (quality != chosenQuality) "$label (${getString(R.string.stats_lowered)})" else label)
+        val p = player ?: return lines
+        p.videoFormat?.let { f ->
+            var video = listOfNotNull(f.codecs ?: f.sampleMimeType, "${f.width}×${f.height}").joinToString(" ")
+            if (f.frameRate > 0) video += " @ %.2f fps".format(f.frameRate)
+            val transfer = f.colorInfo?.colorTransfer
+            if (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG) video += " · HDR"
+            lines += getString(R.string.stats_video) to video
+            if (f.bitrate > 0) lines += getString(R.string.stats_bitrate) to "%.1f Mb/s".format(f.bitrate / 1e6)
+        }
+        decoderName?.let { lines += getString(R.string.stats_decoder) to it }
+        p.audioFormat?.let { f ->
+            lines += getString(R.string.stats_audio) to listOfNotNull(f.codecs ?: f.sampleMimeType, "${f.channelCount} ch").joinToString(" ")
+        }
+        val buffer = "%.1f s".format(p.totalBufferedDuration / 1000.0) +
+            if (bandwidth > 0) " · %.1f Mb/s".format(bandwidth / 1e6) else ""
+        lines += getString(R.string.stats_buffer) to buffer
+        lines += getString(R.string.stats_dropped) to droppedFrames.toString()
+        lines += getString(R.string.stats_stalls) to stalls.size.toString()
+        return lines
     }
 
     /** Fills the controls for a started session; the episode line and the next episode come after it. */
@@ -228,6 +394,7 @@ class PlayerActivity : ComponentActivity() {
                 player = created
                 ui.attach(created)
                 created.addListener(listener)
+                created.addAnalyticsListener(analytics)
             }
         if (resetTracks) {
             applyPlaybackPrefs(exo, response)
@@ -236,7 +403,36 @@ class PlayerActivity : ComponentActivity() {
         exo.setMediaItem(item, (response.positionSeconds * 1000).toLong().coerceAtLeast(0))
         exo.prepare()
         exo.playWhenReady = true
+        lastSession = response
+        lastPosition = (response.positionSeconds * 1000).toLong()
+        settledFrom = System.currentTimeMillis()
+        stallSince = null
         startHeartbeat()
+        watchStalls()
+    }
+
+    private val analytics = object : AnalyticsListener {
+        override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
+            this@PlayerActivity.droppedFrames += droppedFrames
+        }
+
+        override fun onVideoDecoderInitialized(
+            eventTime: AnalyticsListener.EventTime,
+            decoderName: String,
+            initializedTimestampMs: Long,
+            initializationDurationMs: Long,
+        ) {
+            this@PlayerActivity.decoderName = decoderName
+        }
+
+        override fun onBandwidthEstimate(
+            eventTime: AnalyticsListener.EventTime,
+            totalLoadTimeMs: Int,
+            totalBytesLoaded: Long,
+            bitrateEstimate: Long,
+        ) {
+            bandwidth = bitrateEstimate
+        }
     }
 
     private val listener = object : Player.Listener {
@@ -246,14 +442,23 @@ class PlayerActivity : ComponentActivity() {
         }
 
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
-            if (reason == Player.DISCONTINUITY_REASON_SEEK) report("seek")
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                settledFrom = System.currentTimeMillis()
+                stallSince = null
+                lastPosition = new.positionMs
+                report("seek")
+            }
         }
 
         override fun onPlaybackStateChanged(state: Int) {
+            onBuffering(state == Player.STATE_BUFFERING)
             if (state == Player.STATE_ENDED) onEnded()
         }
 
-        override fun onPlayerError(error: PlaybackException) = fail()
+        // A stream from the server that breaks is brought back, not given up.
+        override fun onPlayerError(error: PlaybackException) {
+            if (session != null || lastSession != null) beginReconnect() else fail()
+        }
     }
 
     /** Ends a server session that never played (replaced before the first frame), keeping its position. */
@@ -320,6 +525,9 @@ class PlayerActivity : ComponentActivity() {
     /** End of the video: report `ended`, then offer the next episode when there is one. */
     private fun onEnded() {
         val ended = session ?: return
+        // Ended long before the end: the connection broke, the film did not end.
+        val length = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((ended.durationSeconds ?: 0.0) * 1000).toLong()
+        if (length > 0 && lastPosition + EARLY_END_MS < length) return beginReconnect()
         report("ended")
         session = null
         heartbeat?.cancel()
@@ -384,6 +592,8 @@ class PlayerActivity : ComponentActivity() {
     private fun changeQuality(chosen: Quality) {
         if (chosen == quality) return
         quality = chosen
+        chosenQuality = chosen
+        qualityLocked = true
         ui.quality = chosen
         Quality.save(this, chosen)
         restart()
@@ -399,9 +609,11 @@ class PlayerActivity : ComponentActivity() {
         start(s.itemId, startOver = false, startAt = position)
     }
 
-    private fun fail() {
+    private fun fail(error: Throwable? = null) {
         if (isFinishing) return
-        Toast.makeText(this, R.string.player_failed, Toast.LENGTH_LONG).show()
+        // A reason the viewer can act on (no network, WireGuard, busy server) beats "could not play".
+        val text = error?.let { errorMessage(it) }?.takeIf { it != R.string.error_generic } ?: R.string.player_failed
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
         finish()
     }
 
@@ -447,6 +659,8 @@ class PlayerActivity : ComponentActivity() {
             app.offline.sync()
         }
         heartbeat?.cancel()
+        stallWatch?.cancel()
+        reconnect?.cancel()
         // Final `stop` ends the server session (and stops an HLS transcode).
         if (session != null) report("stop")
         session = null
@@ -460,6 +674,24 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_ITEM_ID = "item_id"
         private const val EXTRA_START_OVER = "start_over"
         private const val DEFAULT_HEARTBEAT = 15
+
+        /** Waits between attempts to get a broken stream back (seconds); about 5 minutes in all. */
+        private val RECONNECT_DELAYS = longArrayOf(1, 2, 4, 8, 15, 30)
+        private const val RECONNECT_ATTEMPTS = 14
+
+        /** Stalls this close together lower the quality; so does one long stall. */
+        private const val STALLS_TO_LOWER = 3
+        private const val STALL_WINDOW_MS = 120_000L
+        private const val LONG_STALL_MS = 8_000L
+
+        /** Buffering this long counts as a lost connection. */
+        private const val DEAD_STALL_MS = 30_000L
+
+        /** Buffering just after a start or seek is expected. */
+        private const val SETTLE_MS = 4_000L
+
+        /** An end this far before the real end is a broken connection. */
+        private const val EARLY_END_MS = 30_000L
 
         /** Episodes in a row the countdown may start with nobody touching anything. */
         private const val AUTO_ADVANCE_LIMIT = 3

@@ -29,6 +29,8 @@ class ApiException(
     message: String? = null,
     /** Set when the connection failed on the server's certificate (data/Tls.kt). */
     val certificate: CertificateIssue? = null,
+    /** Why the server could not be reached (status 0, code `connect`). */
+    val problem: ConnectionProblem? = null,
 ) : IOException(message ?: "HTTP $status ${code.orEmpty()}") {
     val isUnauthorized: Boolean get() = status == 401
 
@@ -36,9 +38,50 @@ class ApiException(
         /** The server could not be reached: [error] from the connection. */
         fun unreachable(error: IOException): ApiException {
             val issue = Fingerprints.issueIn(error)
-            return ApiException(0, if (issue != null) "certificate" else "connect", error.message, issue)
+            if (issue != null) return ApiException(0, "certificate", error.message, issue)
+            return ApiException(0, "connect", error.message, problem = ConnectionProblem.of(error, NetworkState.online.value))
         }
     }
+}
+
+/** Why the server could not be reached, told apart so the user knows where to look. */
+enum class ConnectionProblem {
+    /** This device has no network. */
+    NoNetwork,
+
+    /** The server's name cannot be found (DNS). */
+    NameNotFound,
+
+    /** The computer answers but LisekMovie does not listen: stopped or starting. */
+    Refused,
+
+    /** Nothing answers: the server is off, or WireGuard is not connected. */
+    NoAnswer,
+    ;
+
+    companion object {
+        fun of(error: Throwable, online: Boolean): ConnectionProblem {
+            if (!online) return NoNetwork
+            val chain = generateSequence(error) { it.cause }.take(8).toList()
+            val text = chain.joinToString(" ") { it.message.orEmpty() }.lowercase()
+            return when {
+                "enetunreach" in text || "network is unreachable" in text -> NoNetwork
+                chain.any { it is java.net.UnknownHostException } -> NameNotFound
+                "econnrefused" in text || "connection refused" in text -> Refused
+                else -> NoAnswer
+            }
+        }
+    }
+}
+
+/**
+ * Whether the same call may work later: no connection, a restarting or busy server.
+ * Not for answers that will not change (wrong password, not found).
+ */
+fun Throwable.isTemporary(): Boolean {
+    val e = this as? ApiException ?: return this is IOException
+    if (e.certificate != null) return false
+    return (e.status == 0 && e.code == "connect") || e.status == 429 || e.status in 500..599
 }
 
 /** Who this client is, sent at login and in every Authorization header. */

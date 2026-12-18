@@ -361,6 +361,20 @@ data class StartResponse(
     @SerialName("selected_audio_stream_index") val selectedAudioStreamIndex: Int? = null,
     /** Picture height of the file: only lower qualities are offered. */
     @SerialName("source_height") val sourceHeight: Int? = null,
+    /** Why the server does not play the file as it is (statistics). */
+    val reasons: List<String> = emptyList(),
+    val delivered: DeliveredStreams? = null,
+)
+
+/** What the server actually sends (`StartResponse.delivered`). */
+@Serializable
+data class DeliveredStreams(
+    @SerialName("video_codec") val videoCodec: String = "",
+    val width: Int = 0,
+    val height: Int = 0,
+    @SerialName("tone_mapped") val toneMapped: Boolean = false,
+    @SerialName("audio_codec") val audioCodec: String? = null,
+    @SerialName("audio_channels") val audioChannels: Int? = null,
 )
 
 @Serializable

@@ -119,6 +119,41 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
     var nextCard by mutableStateOf<NextCard?>(null)
     var onNextDismiss: () -> Unit = {}
 
+    /** "Reconnecting…" with its attempt line while the stream is being brought back. */
+    var reconnecting by mutableStateOf<Pair<String, String>?>(null)
+
+    /** A short message over the video (quality lowered, connection back). */
+    var notice by mutableStateOf<String?>(null)
+    private var noticeJob: Job? = null
+
+    /** Playback statistics: shown, and their lines (label, value). */
+    var statsShown by mutableStateOf(false)
+        private set
+    var stats by mutableStateOf<List<Pair<String, String>>>(emptyList())
+    var onStats: () -> List<Pair<String, String>> = { emptyList() }
+    private var statsJob: Job? = null
+
+    fun showNotice(text: String) {
+        notice = text
+        noticeJob?.cancel()
+        noticeJob = scope.launch {
+            delay(6_000)
+            notice = null
+        }
+    }
+
+    fun toggleStats() {
+        statsShown = !statsShown
+        statsJob?.cancel()
+        if (!statsShown) return
+        statsJob = scope.launch {
+            while (statsShown) {
+                stats = onStats()
+                delay(1_000)
+            }
+        }
+    }
+
     /** Called for every sign that someone is watching. */
     var onActivity: () -> Unit = {}
 
@@ -357,6 +392,11 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
             }
             KeyEvent.KEYCODE_SPACE -> {
                 if (down && event.repeatCount == 0) togglePlay()
+                return true
+            }
+            // The remote's Info button, or I on a keyboard.
+            KeyEvent.KEYCODE_INFO, KeyEvent.KEYCODE_I -> {
+                if (down && event.repeatCount == 0) toggleStats()
                 return true
             }
         }

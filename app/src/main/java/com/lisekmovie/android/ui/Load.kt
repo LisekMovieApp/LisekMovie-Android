@@ -7,7 +7,12 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.ApiException
+import com.lisekmovie.android.data.ConnectionProblem
+import com.lisekmovie.android.data.NetworkState
+import com.lisekmovie.android.data.isTemporary
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -27,11 +32,15 @@ class LoadViewModel<T>(private val loader: suspend () -> T) : ViewModel() {
     private val mutable = MutableStateFlow<Load<T>>(Load.Loading)
     val state: StateFlow<Load<T>> get() = mutable
 
+    /** Tries a load that failed for a passing reason again by itself. */
+    private var retry: Job? = null
+
     init {
         reload()
     }
 
     fun reload(silent: Boolean = false) {
+        retry?.cancel()
         if (!silent) mutable.value = Load.Loading
         viewModelScope.launch {
             mutable.value = try {
@@ -40,9 +49,22 @@ class LoadViewModel<T>(private val loader: suspend () -> T) : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 if (silent && mutable.value is Load.Ok) return@launch
+                if (e.isTemporary()) retrySoon()
                 Load.Failed(e)
             }
         }
+    }
+
+    /** Again after [AUTO_RETRY_MS], or at once when the network comes back. */
+    private fun retrySoon() {
+        retry = viewModelScope.launch {
+            kotlinx.coroutines.withTimeoutOrNull(AUTO_RETRY_MS) { NetworkState.back.first() }
+            if (mutable.value is Load.Failed) reload(silent = true)
+        }
+    }
+
+    private companion object {
+        const val AUTO_RETRY_MS = 10_000L
     }
 }
 
@@ -57,7 +79,14 @@ fun errorMessage(error: Throwable): Int {
     return when {
         e.certificate is com.lisekmovie.android.data.CertificateIssue.Changed -> R.string.error_certificate_changed
         e.certificate != null -> R.string.error_certificate_untrusted
-        e.status == 0 -> R.string.error_connect
+        e.status == 0 -> when (e.problem) {
+            ConnectionProblem.NoNetwork -> R.string.error_no_network
+            ConnectionProblem.NameNotFound -> R.string.error_name_not_found
+            ConnectionProblem.Refused -> R.string.error_server_stopped
+            ConnectionProblem.NoAnswer -> R.string.error_no_answer
+            null -> R.string.error_connect
+        }
+        e.code == "transcode_capacity_reached" -> R.string.error_server_busy
         e.code == "invalid_credentials" -> R.string.error_invalid_credentials
         e.status == 429 -> R.string.error_too_many_attempts
         e.status == 503 || e.code == "server_not_ready" -> R.string.error_server_not_ready

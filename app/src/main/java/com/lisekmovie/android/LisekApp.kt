@@ -98,6 +98,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         store = ServerStore(this)
+        com.lisekmovie.android.data.NetworkState.start(this)
         refreshPins()
         // Every client (API, images, streams, updates) checks certificates the same way (data/Tls.kt).
         http = PinningTrust(::pinFor).install(OkHttpClient.Builder())

@@ -422,4 +422,27 @@
     <string name="report_rate_limited">Many reports were sent already. Try again later.</string>
     <string name="report_unreachable">The server cannot be reached. Your text is kept: try again later.</string>
     <string name="report_failed">The report could not be sent. Try again later.</string>
+    <string name="error_no_network">This device has no network. Check Wi-Fi or mobile data.</string>
+    <string name="error_name_not_found">The server\'s address cannot be found. Check the internet and the spelling.</string>
+    <string name="error_server_stopped">The server computer answers, but LisekMovie is not running on it (stopped or starting).</string>
+    <string name="error_no_answer">The server does not answer. Away from home turn on WireGuard; at home check that the server is on.</string>
+    <string name="error_server_busy">The server is busy: too many people are watching with conversion. Try again shortly or pick Original quality.</string>
+    <string name="player_reconnecting">Lost the connection to the server. Reconnecting…</string>
+    <string name="player_reconnect_attempt">Attempt %1$d of %2$d</string>
+    <string name="player_reconnected">Connection is back, playback continues.</string>
+    <string name="player_quality_lowered">Slow connection: quality lowered to %1$s. Change it in the player settings.</string>
+    <string name="stats_title">Playback statistics</string>
+    <string name="stats_mode">Mode</string>
+    <string name="stats_direct">Direct play</string>
+    <string name="stats_remux">Remux</string>
+    <string name="stats_transcode">Transcoding</string>
+    <string name="stats_sent">Server sends</string>
+    <string name="stats_lowered">lowered automatically</string>
+    <string name="stats_video">Video</string>
+    <string name="stats_decoder">Decoder</string>
+    <string name="stats_bitrate">Video bitrate</string>
+    <string name="stats_audio">Audio</string>
+    <string name="stats_buffer">Buffer · network</string>
+    <string name="stats_dropped">Dropped frames</string>
+    <string name="stats_stalls">Stalls (2 min)</string>
 </resources>

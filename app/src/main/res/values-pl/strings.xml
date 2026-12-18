@@ -419,4 +419,27 @@
     <string name="report_rate_limited">Wysłano już dużo zgłoszeń. Spróbuj ponownie później.</string>
     <string name="report_unreachable">Brak połączenia z serwerem. Tekst został zachowany: spróbuj ponownie później.</string>
     <string name="report_failed">Nie udało się wysłać zgłoszenia. Spróbuj ponownie później.</string>
+    <string name="error_no_network">Brak sieci na tym urządzeniu. Sprawdź Wi-Fi lub dane komórkowe.</string>
+    <string name="error_name_not_found">Nie można znaleźć adresu serwera. Sprawdź internet i pisownię adresu.</string>
+    <string name="error_server_stopped">Komputer z serwerem odpowiada, ale LisekMovie na nim nie działa (wyłączony albo się uruchamia).</string>
+    <string name="error_no_answer">Serwer nie odpowiada. Poza domem włącz WireGuard; w domu sprawdź, czy serwer jest włączony.</string>
+    <string name="error_server_busy">Serwer jest zajęty: zbyt wiele osób ogląda z konwersją. Spróbuj za chwilę albo wybierz jakość Oryginalna.</string>
+    <string name="player_reconnecting">Utracono połączenie z serwerem. Łączę ponownie…</string>
+    <string name="player_reconnect_attempt">Próba %1$d z %2$d</string>
+    <string name="player_reconnected">Połączenie wróciło, oglądasz dalej.</string>
+    <string name="player_quality_lowered">Wolne połączenie: obniżono jakość do %1$s. Zmienisz ją w ustawieniach odtwarzacza.</string>
+    <string name="stats_title">Statystyki odtwarzania</string>
+    <string name="stats_mode">Tryb</string>
+    <string name="stats_direct">Odtwarzanie bezpośrednie</string>
+    <string name="stats_remux">Zmiana kontenera (remux)</string>
+    <string name="stats_transcode">Konwersja (transkodowanie)</string>
+    <string name="stats_sent">Serwer wysyła</string>
+    <string name="stats_lowered">obniżona automatycznie</string>
+    <string name="stats_video">Obraz</string>
+    <string name="stats_decoder">Dekoder</string>
+    <string name="stats_bitrate">Bitrate obrazu</string>
+    <string name="stats_audio">Dźwięk</string>
+    <string name="stats_buffer">Bufor · sieć</string>
+    <string name="stats_dropped">Zgubione klatki</string>
+    <string name="stats_stalls">Zacięcia (2 min)</string>
 </resources>
