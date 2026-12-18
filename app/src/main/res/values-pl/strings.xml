@@ -154,6 +154,9 @@
     <string name="settings_auto_update_hint">Nowa wersja pobiera się w tle. Instalację Android zawsze każe potwierdzić.</string>
     <string name="settings_about">O aplikacji</string>
     <string name="about_version">Wersja %1$s</string>
+    <string name="dev_notice_bar">LisekMovie jest wciąż rozwijany i mogą zdarzać się błędy. Dziękujemy za cierpliwość i zgłaszanie problemów!</string>
+    <string name="about_dev_notice">LisekMovie jest wciąż rozwijany, więc mogą zdarzać się błędy. Jeśli coś nie działa, zgłoś to przez „Zgłoś problem” wyżej albo daj znać administratorowi serwera.</string>
+    <string name="dev_notice_ok">Rozumiem</string>
     <string name="about_privacy">Aplikacja łączy się wyłącznie z dodanymi serwerami i z GitHubem, by sprawdzać aktualizacje (można wyłączyć wyżej). Brak telemetrii.</string>
     <string name="update_check">Sprawdź aktualizacje</string>
     <string name="update_hint">Sprawdza listę wydań na GitHubie.</string>

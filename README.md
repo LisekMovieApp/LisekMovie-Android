@@ -30,6 +30,10 @@
 
 ---
 
+> [!NOTE]
+> **Still in active development.** LisekMovie for Android is a work in progress: things change between versions and bugs can happen.
+> If something does not work, use **Settings → Report a problem** in the app (on servers that accept reports) or [open an issue](https://github.com/LisekMovieApp/LisekMovie-Android/issues).
+
 Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
 server, for phones, tablets and Android TV, in one APK. The server is the only source of
 data; the app stores only the saved servers and one session token per server.
@@ -117,7 +121,8 @@ To publish a new version:
 
 1. Raise `versionCode` by 1 and set `versionName` in `app/build.gradle.kts`.
 2. Write the release notes in `docs/releases/v<versionName>.md` (see the earlier files: a bold
-   first line, then `## Added`, `## Changed`, `## Fixed` as needed). They become the text of
+   first line, then `## Added`, `## Changed`, `## Fixed` as needed, and the closing "still in
+   active development" note). They become the text of
    the GitHub Release; the workflow fails when the file is missing.
 3. Commit and push, then push a tag `v<versionName>`. The tag must match `versionName`: the
    app compares its own version with the release tags.

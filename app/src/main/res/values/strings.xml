@@ -157,6 +157,9 @@
     <string name="settings_auto_update_hint">A new version downloads in the background. Android always asks you to confirm the installation.</string>
     <string name="settings_about">About</string>
     <string name="about_version">Version %1$s</string>
+    <string name="dev_notice_bar">LisekMovie is still in active development and bugs can happen. Thanks for your patience and for reporting problems!</string>
+    <string name="about_dev_notice">LisekMovie is still in active development, so bugs can happen. If something does not work, use \"Report a problem\" above or tell your server\'s administrator.</string>
+    <string name="dev_notice_ok">Got it</string>
     <string name="about_privacy">The app connects only to the servers you add, and to GitHub to check for updates (can be turned off above). No telemetry.</string>
     <string name="update_check">Check for updates</string>
     <string name="update_hint">Looks at the list of releases on GitHub.</string>

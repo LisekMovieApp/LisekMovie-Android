@@ -92,6 +92,9 @@ fun SettingsScreen(app: LisekApp, onBack: () -> Unit) {
             }
             item { UpdateStatus(app) }
             item {
+                Text(stringResource(R.string.about_dev_notice), style = MaterialTheme.typography.bodyMedium, color = Tokens.Gold)
+            }
+            item {
                 Text(stringResource(R.string.about_privacy), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted)
             }
         }

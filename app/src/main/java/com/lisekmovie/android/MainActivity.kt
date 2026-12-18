@@ -33,6 +33,7 @@ import com.lisekmovie.android.ui.music.MusicLibraryScreen
 import com.lisekmovie.android.ui.music.NowPlayingScreen
 import com.lisekmovie.android.ui.music.PlaylistScreen
 import com.lisekmovie.android.ui.settings.SettingsScreen
+import com.lisekmovie.android.ui.settings.DevNoticeBar
 import com.lisekmovie.android.ui.settings.UpdateBar
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -163,6 +164,7 @@ class MainActivity : ComponentActivity() {
                         }
                         // The settings page shows the update state itself, as "about" does on desktop.
                         if (!settingsOpen) UpdateBar(app.updater)
+                        if (session != null && !settingsOpen) DevNoticeBar(app)
                     }
                 }
             }
