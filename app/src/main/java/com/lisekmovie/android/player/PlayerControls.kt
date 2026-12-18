@@ -77,7 +77,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.ui.theme.Tokens
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.util.Date
 
 private val TopShade = Brush.verticalGradient(0f to Color(0xD9000000), 0.5f to Color(0x73000000), 1f to Color.Transparent)
@@ -94,6 +98,21 @@ internal fun PlayerControls(ui: PlayerUi, onBack: () -> Unit) {
     if (ui.inPictureInPicture) return
     val menu = ui.menu
     val shown = ui.visible && ui.nextCard == null
+
+    // Only the visible timeline needs periodic updates. Player events and
+    // playback reporting are independent of this composition.
+    if (shown) {
+        val owner = LocalLifecycleOwner.current
+        LaunchedEffect(owner, ui, ui.playing, ui.buffering) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ui.refreshTimeline()
+                while (isActive && ui.playing && !ui.buffering) {
+                    delay(250)
+                    ui.refreshTimeline()
+                }
+            }
+        }
+    }
 
     // Hidden 3 s after the last touch (5 s with a remote), only while the video plays.
     LaunchedEffect(ui.visible, ui.touched, ui.playing, menu, ui.dragging) {

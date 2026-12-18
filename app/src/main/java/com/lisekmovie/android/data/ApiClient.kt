@@ -196,20 +196,26 @@ class ApiClient(
      */
     suspend fun features(): List<String> {
         val base = session()?.baseUrl ?: return emptyList()
-        featureCache[base.toString()]?.let { return it }
-        val features = try {
+        featureCache[base]?.let { return it.features }
+        val capabilities = try {
             val hello = call(Request.Builder().url(join(base, "api/client/hello")).build(), ClientHello.serializer(), authed = false)
-            if (hello.product == "lisek-server") hello.features else emptyList()
+            if (hello.product == "lisek-server") hello else ClientHello()
         } catch (e: ApiException) {
             // Older servers: 404, or the web panel's page instead of JSON. Others: ask again later.
             if (e.status == 0 || e.status >= 500) return emptyList()
-            emptyList()
+            ClientHello()
         }
-        featureCache[base.toString()] = features
-        return features
+        featureCache[base] = capabilities
+        return capabilities.features
     }
 
-    private val featureCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    private val featureCache = java.util.concurrent.ConcurrentHashMap<HttpUrl, ClientHello>()
+
+    /** Never block an image request on server discovery. */
+    internal fun imageVariant(url: String, width: Int, height: Int): String? {
+        val base = session()?.baseUrl ?: return null
+        return featureCache[base]?.variantFor(base, url, width, height)
+    }
 
     /** `POST /api/reports`: a bug report with an optional picture (feature `bug_reports`). */
     suspend fun sendBugReport(report: BugReportRequest, screenshot: ByteArray?, screenshotType: String?): BugReportCreated {

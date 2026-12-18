@@ -30,7 +30,6 @@ import com.lisekmovie.android.data.Capabilities
 import com.lisekmovie.android.ui.theme.LisekTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** The side panel over the video: audio and subtitles, or the playback settings. */
@@ -127,7 +126,6 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
     var audioFromPlayer = false
 
     private var player: Player? = null
-    private var ticker: Job? = null
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refresh()
@@ -154,18 +152,10 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
         player = new
         playerView.player = new
         new.addListener(listener)
-        ticker?.cancel()
-        ticker = scope.launch {
-            while (isActive) {
-                refresh()
-                delay(250)
-            }
-        }
         refresh()
     }
 
     fun detach() {
-        ticker?.cancel()
         seekJob?.cancel()
         player?.removeListener(listener)
         playerView.player = null
@@ -177,10 +167,15 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
         val p = player ?: return
         playing = p.playWhenReady && p.playbackState != Player.STATE_ENDED && p.playbackState != Player.STATE_IDLE
         buffering = p.playbackState == Player.STATE_BUFFERING || p.playbackState == Player.STATE_IDLE
-        position = p.currentPosition
-        buffered = p.bufferedPosition
+        refreshTimeline()
         duration = p.duration.takeIf { it != C.TIME_UNSET && it > 0 } ?: knownDuration
         speed = p.playbackParameters.speed
+    }
+
+    internal fun refreshTimeline() {
+        val p = player ?: return
+        position = p.currentPosition
+        buffered = p.bufferedPosition
     }
 
     // ---- showing and hiding -------------------------------------------------------

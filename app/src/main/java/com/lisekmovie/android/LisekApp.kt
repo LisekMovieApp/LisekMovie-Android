@@ -132,6 +132,8 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         val token = store.token(server.id) ?: return false
         accountState.value = null
         sessionState.value = Session(server, base, token, server.username.orEmpty())
+        // Warm the address-specific capability cache in parallel with Home.
+        appScope.launch { runCatching { api.features() } }
         touch(server)
         // Downloads of this server go on, and positions watched offline go back to it.
         offline.resumeWaiting()
@@ -265,7 +267,10 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: PlatformContext): ImageLoader =
         ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { mediaHttp })) }
+            .components {
+                add(com.lisekmovie.android.data.ImageVariantInterceptor { api })
+                add(OkHttpNetworkFetcherFactory(callFactory = { mediaHttp }))
+            }
             .crossfade(true)
             .build()
 

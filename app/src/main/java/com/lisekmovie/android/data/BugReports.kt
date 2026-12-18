@@ -92,4 +92,5 @@ data class BugReportCreated(
 data class ClientHello(
     val product: String? = null,
     val features: List<String> = emptyList(),
+    @SerialName("image_variants") val imageVariants: List<Int> = emptyList(),
 )
