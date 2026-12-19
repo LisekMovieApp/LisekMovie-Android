@@ -221,7 +221,7 @@ private fun SettingsBody(ui: PlayerUi, first: FocusRequester) {
                 }
             }
         }
-        OptionLine(stringResource(R.string.stats_title), null, ui.statsShown, onClick = ui::toggleStats)
+        OptionLine(stringResource(R.string.stats_title), null, ui.statsLevel != StatsLevel.Off, onClick = ui::toggleStatsFromMenu)
         Column {
             Heading(stringResource(R.string.player_speed))
             Tiles {

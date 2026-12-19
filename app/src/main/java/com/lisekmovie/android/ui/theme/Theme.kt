@@ -43,6 +43,7 @@ object Tokens {
     // States
     val Error = Color(0xFFFF6467)
     val Success = Color(0xFF00D492)
+    val Warning = Color(0xFFFFB900)
 
     // Radii
     val RadiusSm = RoundedCornerShape(4.dp)

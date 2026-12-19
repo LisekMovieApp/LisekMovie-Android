@@ -117,9 +117,9 @@ class PlayerActivity : ComponentActivity() {
     private var stallWatch: Job? = null
 
     /** For the statistics. */
-    private var droppedFrames = 0
     private var decoderName: String? = null
     private var bandwidth = 0L
+    private val history = StatsHistory()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -137,7 +137,7 @@ class PlayerActivity : ComponentActivity() {
         ui = PlayerUi(this, app).also {
             it.quality = quality
             it.onQuality = ::changeQuality
-            it.onStats = ::statsLines
+            it.onStats = ::buildStats
             it.onNextDismiss = ::dismissNext
             it.onActivity = { autoAdvances = 0 }
         }
@@ -243,6 +243,7 @@ class PlayerActivity : ComponentActivity() {
                 delay(1000)
                 val p = player ?: continue
                 if (p.playbackState != Player.STATE_ENDED && p.currentPosition > 0) lastPosition = p.currentPosition
+                history.add(p.totalBufferedDuration / 1000f, bandwidth.toFloat())
                 val since = stallSince ?: continue
                 val stalled = System.currentTimeMillis() - since
                 if (stalled >= DEAD_STALL_MS) {
@@ -279,46 +280,192 @@ class PlayerActivity : ComponentActivity() {
         restart()
     }
 
-    private fun statsLines(): List<Pair<String, String>> {
-        val lines = mutableListOf<Pair<String, String>>()
-        session?.let { s ->
-            val mode = getString(
-                when (s.mode) {
-                    "direct_play" -> R.string.stats_direct
-                    "remux" -> R.string.stats_remux
-                    else -> R.string.stats_transcode
-                },
-            )
-            lines += getString(R.string.stats_mode) to (if (s.reasons.isEmpty()) mode else "$mode (${s.reasons.joinToString()})")
-            s.delivered?.let { d ->
-                var sent = "${d.videoCodec} ${d.width}×${d.height}"
-                if (d.toneMapped) sent += " · HDR→SDR"
-                d.audioCodec?.let { sent += " · $it" + (d.audioChannels?.let { ch -> " $ch ch" } ?: "") }
-                lines += getString(R.string.stats_sent) to sent
+    /** The file's picture as the details page names it ("4K · HEVC · HDR10"), for the statistics. */
+    private var sourceVideo: Pair<String, String?>? = null
+    private var sourceVideoLoading = false
+
+    private fun loadSourceVideo(itemId: String) {
+        if (sourceVideo?.first == itemId || sourceVideoLoading) return
+        sourceVideoLoading = true
+        lifecycleScope.launch {
+            val label = runCatching { app.api.itemDetails(itemId).video?.label }.getOrNull()?.takeIf { it.isNotBlank() }
+            sourceVideo = itemId to label
+            sourceVideoLoading = false
+        }
+    }
+
+    private fun buildStats(): PlaybackStats? {
+        val s = session ?: lastSession ?: return null
+        loadSourceVideo(s.itemId)
+        val p = player
+        val (mode, modeRating) = when (s.mode) {
+            "direct_play" -> getString(R.string.stats_direct) to Rating.Good
+            "remux" -> getString(R.string.stats_remux) to Rating.Warn
+            else -> getString(R.string.stats_transcode) to Rating.Bad
+        }
+        val reasons = s.reasons.map(::reasonText).distinct().joinToString(" · ").takeIf { it.isNotEmpty() }
+        val delivered = s.delivered
+
+        // Picture: the file, what arrives, how it is decoded and how smoothly.
+        val picture = mutableListOf<StatsRow>()
+        val qualityLabel = if (quality == Quality.Original) getString(R.string.quality_original) else quality.id
+        picture += StatsRow(
+            getString(R.string.stream_quality),
+            if (quality != chosenQuality) "$qualityLabel (${getString(R.string.stats_lowered)})" else qualityLabel,
+            if (quality != chosenQuality) Rating.Warn else null,
+        )
+        sourceVideo?.takeIf { it.first == s.itemId }?.second?.let { picture += StatsRow(getString(R.string.stats_source), it) }
+        val videoFormat = p?.videoFormat
+        var arriving: String? = null
+        if (videoFormat != null && videoFormat.width > 0) {
+            val transfer = videoFormat.colorInfo?.colorTransfer
+            val hdr = transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG
+            val range = when {
+                hdr -> "HDR"
+                delivered?.toneMapped == true -> getString(R.string.stats_sdr_from_hdr)
+                else -> "SDR"
+            }
+            arriving = listOfNotNull(
+                resolutionName(videoFormat.width, videoFormat.height),
+                codecName(videoFormat.sampleMimeType ?: videoFormat.codecs),
+            ).joinToString(" ") + " · $range" +
+                (if (videoFormat.frameRate > 0) " · %.3f fps".format(videoFormat.frameRate).replace(Regex("[.,]?0+ fps$"), " fps") else "")
+        } else if (delivered != null && delivered.width > 0) {
+            arriving = listOfNotNull(resolutionName(delivered.width, delivered.height), codecName(delivered.videoCodec)).joinToString(" ") +
+                if (delivered.toneMapped) " · ${getString(R.string.stats_sdr_from_hdr)}" else ""
+        }
+        arriving?.let { picture += StatsRow(getString(R.string.stats_arriving), it) }
+        val videoBitrate = videoFormat?.bitrate?.takeIf { it > 0 }
+        videoBitrate?.let { picture += StatsRow(getString(R.string.stats_bitrate), "%.1f Mb/s".format(it / 1e6)) }
+        decoderName?.let { name ->
+            val kind = decoderKind(name)
+            picture += if (kind.hardware) {
+                StatsRow(getString(R.string.stats_decoder), getString(R.string.stats_hardware) + (kind.maker?.let { " ($it)" } ?: ""), Rating.Good)
+            } else {
+                StatsRow(getString(R.string.stats_decoder), getString(R.string.stats_software), Rating.Warn)
             }
         }
-        val label = if (quality == Quality.Original) getString(R.string.quality_original) else quality.id
-        lines += getString(R.string.stream_quality) to
-            (if (quality != chosenQuality) "$label (${getString(R.string.stats_lowered)})" else label)
-        val p = player ?: return lines
-        p.videoFormat?.let { f ->
-            var video = listOfNotNull(f.codecs ?: f.sampleMimeType, "${f.width}×${f.height}").joinToString(" ")
-            if (f.frameRate > 0) video += " @ %.2f fps".format(f.frameRate)
-            val transfer = f.colorInfo?.colorTransfer
-            if (transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG) video += " · HDR"
-            lines += getString(R.string.stats_video) to video
-            if (f.bitrate > 0) lines += getString(R.string.stats_bitrate) to "%.1f Mb/s".format(f.bitrate / 1e6)
+        val counters = p?.videoDecoderCounters?.also { it.ensureUpdated() }
+        var droppedShort = "0"
+        if (counters != null) {
+            val dropped = counters.droppedBufferCount
+            val shown = counters.renderedOutputBufferCount + dropped
+            val share = if (shown > 0) dropped * 100.0 / shown else 0.0
+            droppedShort = dropped.toString()
+            picture += StatsRow(
+                getString(R.string.stats_dropped),
+                if (shown > 0) getString(R.string.stats_dropped_of, dropped, shown, "%.2f".format(share)) else dropped.toString(),
+                when {
+                    share >= 5 -> Rating.Bad
+                    share >= 1 -> Rating.Warn
+                    else -> Rating.Good
+                },
+            )
         }
-        decoderName?.let { lines += getString(R.string.stats_decoder) to it }
-        p.audioFormat?.let { f ->
-            lines += getString(R.string.stats_audio) to listOfNotNull(f.codecs ?: f.sampleMimeType, "${f.channelCount} ch").joinToString(" ")
+
+        // Sound: the track picked in the file and what arrives.
+        val sound = mutableListOf<StatsRow>()
+        val picked = audioIndex ?: s.selectedAudioStreamIndex
+        (if (picked != null) s.audioTracks.firstOrNull { it.index == picked } else s.audioTracks.firstOrNull { it.isDefault })?.let { t ->
+            val name = listOfNotNull(codecName(t.codec), channelsName(t.channels)).joinToString(" ")
+            val language = trackName(this, t.language, t.title, forced = false)
+            sound += StatsRow(getString(R.string.stats_source), listOf(name, language).filter { it.isNotBlank() }.joinToString(" · "))
         }
-        val buffer = "%.1f s".format(p.totalBufferedDuration / 1000.0) +
-            if (bandwidth > 0) " · %.1f Mb/s".format(bandwidth / 1e6) else ""
-        lines += getString(R.string.stats_buffer) to buffer
-        lines += getString(R.string.stats_dropped) to droppedFrames.toString()
-        lines += getString(R.string.stats_stalls) to stalls.size.toString()
-        return lines
+        val audioFormat = p?.audioFormat
+        val audioArriving = if (audioFormat != null) {
+            listOfNotNull(codecName(audioFormat.sampleMimeType ?: audioFormat.codecs), channelsName(audioFormat.channelCount)).joinToString(" ")
+        } else {
+            delivered?.audioCodec?.let { listOfNotNull(codecName(it), channelsName(delivered.audioChannels)).joinToString(" ") }
+        }
+        audioArriving?.takeIf { it.isNotBlank() }?.let { sound += StatsRow(getString(R.string.stats_arriving), it) }
+
+        // Network: buffer ahead, the network estimate against what the stream needs, stalls.
+        val network = mutableListOf<StatsRow>()
+        val buffered = (p?.totalBufferedDuration ?: 0L) / 1000.0
+        val playing = p?.playWhenReady == true
+        network += StatsRow(
+            getString(R.string.stats_buffer),
+            "%.1f s".format(buffered),
+            when {
+                !playing -> Rating.Neutral
+                buffered < 1.5 -> Rating.Bad
+                buffered < 5 -> Rating.Warn
+                else -> Rating.Good
+            },
+        )
+        if (bandwidth > 0) {
+            val needed = videoBitrate?.toDouble()
+            network += StatsRow(
+                getString(R.string.stats_network),
+                "%.1f Mb/s".format(bandwidth / 1e6) + (needed?.let { " " + getString(R.string.stats_needed, "%.0f".format(maxOf(1.0, it / 1e6))) } ?: ""),
+                when {
+                    needed == null -> null
+                    bandwidth < needed -> Rating.Bad
+                    bandwidth < needed * 1.3 -> Rating.Warn
+                    else -> Rating.Good
+                },
+            )
+        }
+        val now = System.currentTimeMillis()
+        val recentStalls = stalls.count { now - it <= STALL_WINDOW_MS }
+        network += StatsRow(
+            getString(R.string.stats_stalls),
+            resources.getQuantityString(R.plurals.stats_stalls_value, recentStalls, recentStalls),
+            when {
+                recentStalls == 0 -> Rating.Neutral
+                recentStalls < STALLS_TO_LOWER -> Rating.Warn
+                else -> Rating.Bad
+            },
+        )
+
+        val summary = listOfNotNull(
+            getString(
+                when (s.mode) {
+                    "direct_play" -> R.string.stats_short_direct
+                    "remux" -> R.string.stats_short_remux
+                    else -> R.string.stats_short_transcode
+                },
+            ),
+            arriving?.substringBefore(" · "),
+            getString(R.string.stats_short_buffer, "%.0f".format(buffered)),
+            bandwidth.takeIf { it > 0 }?.let { "%.0f Mb/s".format(it / 1e6) },
+            getString(R.string.stats_short_dropped, droppedShort),
+        ).joinToString(" · ")
+
+        return PlaybackStats(
+            mode = mode,
+            modeRating = modeRating,
+            reasons = reasons,
+            groups = listOf(
+                StatsGroup(getString(R.string.stats_group_video), picture),
+                StatsGroup(getString(R.string.stats_group_audio), sound),
+                StatsGroup(getString(R.string.stats_group_network), network),
+            ),
+            summary = summary,
+            history = history.snapshot(stalls, now),
+        )
+    }
+
+    /** A sentence for a reason the server gives for not playing the file as it is. */
+    private fun reasonText(code: String): String = when (code) {
+        "forced_by_client" -> getString(R.string.reason_forced_by_client)
+        "container_not_supported" -> getString(R.string.reason_container)
+        "video_codec_not_supported" -> getString(R.string.reason_video_codec)
+        "video_bit_depth_not_supported" -> getString(R.string.reason_bit_depth)
+        "video_profile_not_supported" -> getString(R.string.reason_video_profile)
+        "hdr_not_supported" -> getString(R.string.reason_hdr)
+        "interlaced_not_supported" -> getString(R.string.reason_interlaced)
+        "resolution_above_requested" -> getString(R.string.reason_resolution)
+        "bitrate_above_limit" -> getString(R.string.reason_bitrate)
+        "audio_codec_not_supported" -> getString(R.string.reason_audio_codec)
+        "audio_channels_not_supported" -> getString(R.string.reason_audio_channels)
+        "audio_track_not_first" -> getString(R.string.reason_audio_track)
+        "downmix_requested" -> getString(R.string.reason_downmix)
+        "subtitle_burn_in" -> getString(R.string.reason_burn_in)
+        "subtitle_needs_hls" -> getString(R.string.reason_subtitle_hls)
+        "no_keyframe_index" -> getString(R.string.reason_keyframes)
+        "remux_disabled" -> getString(R.string.reason_remux_disabled)
+        else -> code
     }
 
     /** Fills the controls for a started session; the episode line and the next episode come after it. */
@@ -412,10 +559,6 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private val analytics = object : AnalyticsListener {
-        override fun onDroppedVideoFrames(eventTime: AnalyticsListener.EventTime, droppedFrames: Int, elapsedMs: Long) {
-            this@PlayerActivity.droppedFrames += droppedFrames
-        }
-
         override fun onVideoDecoderInitialized(
             eventTime: AnalyticsListener.EventTime,
             decoderName: String,
