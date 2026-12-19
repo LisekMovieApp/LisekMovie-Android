@@ -102,6 +102,22 @@ internal fun PlayerControls(ui: PlayerUi, onBack: () -> Unit) {
     val menu = ui.menu
     val shown = ui.visible && ui.nextCard == null
 
+    // Stop reading codec and network counters while the overlay is hidden.
+    val level = ui.statsLevel
+    if (level != StatsLevel.Off && menu == null &&
+        (level != StatsLevel.Full || ui.reconnecting == null)
+    ) {
+        val owner = LocalLifecycleOwner.current
+        LaunchedEffect(owner, ui, level) {
+            owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (isActive) {
+                    ui.stats = ui.onStats()
+                    delay(1_000)
+                }
+            }
+        }
+    }
+
     // Only the visible timeline needs periodic updates. Player events and
     // playback reporting are independent of this composition.
     if (shown) {

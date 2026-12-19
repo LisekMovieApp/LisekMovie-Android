@@ -3,6 +3,7 @@ package com.lisekmovie.android.data
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.nullable
@@ -192,12 +193,7 @@ class ApiClient(
         val base = session()?.baseUrl ?: throw ApiException(401, "missing_token")
         val auth = authorization() ?: throw ApiException(401, "missing_token")
         val request = Request.Builder().url(join(base, path)).header("Authorization", auth).build()
-        val response = try {
-            http.newCall(request).execute()
-        } catch (e: IOException) {
-            throw ApiException.unreachable(e)
-        }
-        response.use { r ->
+        http.newCall(request).readApi { r ->
             if (!r.isSuccessful) {
                 val code = runCatching { json.decodeFromString<ErrorBody>(r.body?.string().orEmpty()).errorCode }.getOrNull()
                 if (r.code == 401) onUnauthorized()
@@ -538,12 +534,7 @@ class ApiClient(
             } else {
                 request
             }
-            val response = try {
-                http.newCall(finalRequest).execute()
-            } catch (e: IOException) {
-                throw ApiException.unreachable(e)
-            }
-            response.use { r ->
+            http.newCall(finalRequest).readApi { r ->
                 val text = r.body?.string().orEmpty()
                 if (!r.isSuccessful) {
                     // Status first, error_code second; the body may be empty or not JSON.
@@ -589,5 +580,23 @@ class ApiClient(
 
         private fun safe(value: String): String =
             value.filter { (it.code in 0x21..0x7e || it == ' ') && it != '"' && it != '\\' && it != ',' }
+    }
+}
+
+/** Called on Dispatchers.IO. Keep cancellation attached through body reads.
+ * A write already in flight must retain its original completion semantics. */
+internal suspend fun <T> okhttp3.Call.readApi(read: (okhttp3.Response) -> T): T {
+    fun executeAndRead(): T {
+        val response = try {
+            execute()
+        } catch (e: IOException) {
+            throw ApiException.unreachable(e)
+        }
+        return response.use(read)
+    }
+    if (request().method != "GET") return executeAndRead()
+    return suspendCancellableCoroutine { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        if (continuation.isActive) continuation.resumeWith(runCatching { executeAndRead() })
     }
 }

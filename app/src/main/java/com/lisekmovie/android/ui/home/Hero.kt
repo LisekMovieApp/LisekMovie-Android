@@ -83,10 +83,11 @@ private const val HERO_ROTATE_MS = 9_000L
 
 /** The feed's hero first, then distinct recommended, popular and recent titles. */
 internal fun heroItems(feed: HomeFeed): List<MediaItem> =
-    (listOfNotNull(feed.hero) + feed.recommended + feed.popular + feed.recentlyAdded)
+    sequenceOf(listOfNotNull(feed.hero), feed.recommended, feed.popular, feed.recentlyAdded).flatten()
         .filterNot { it.isCollection }
         .distinctBy { it.id }
         .take(HERO_ITEMS)
+        .toList()
 
 /**
  * HeroBanner of the web panel: a few titles in turn with a cross-fade, each with its

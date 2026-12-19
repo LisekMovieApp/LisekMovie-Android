@@ -95,6 +95,8 @@ class LibraryViewModel(private val app: LisekApp, private val libraryId: String)
     private val mutable = MutableStateFlow(LibraryState())
     val state: StateFlow<LibraryState> get() = mutable
     private var job: Job? = null
+    private var lettersJob: Job? = null
+    private val seenIds = HashSet<String>()
 
     init {
         viewModelScope.launch {
@@ -128,7 +130,8 @@ class LibraryViewModel(private val app: LisekApp, private val libraryId: String)
 
     private fun loadLetters() {
         val sort = mutable.value.sort
-        viewModelScope.launch {
+        lettersJob?.cancel()
+        lettersJob = viewModelScope.launch {
             runCatching { app.api.letters(libraryId, sort).letters.map { it.letter } }
                 .onSuccess { list -> if (mutable.value.sort == sort) mutable.value = mutable.value.copy(letters = list) }
         }
@@ -154,6 +157,7 @@ class LibraryViewModel(private val app: LisekApp, private val libraryId: String)
 
     private fun restart(change: (LibraryState) -> LibraryState) {
         job?.cancel()
+        seenIds.clear()
         mutable.value = change(mutable.value).copy(items = emptyList(), page = 0, hasMore = true, loading = false, error = null)
         loadMore()
     }
@@ -169,7 +173,7 @@ class LibraryViewModel(private val app: LisekApp, private val libraryId: String)
                 mutable.value = now.copy(
                     library = page.library.takeIf { it.id.isNotEmpty() } ?: now.library,
                     // A title added or removed meanwhile shifts the pages: no item twice (grid keys must be unique).
-                    items = (now.items + page.items).distinctBy { it.id },
+                    items = now.items + page.items.filter { seenIds.add(it.id) },
                     page = s.page + 1,
                     hasMore = page.hasMore && page.items.isNotEmpty(),
                     loading = false,
@@ -196,7 +200,9 @@ fun LibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
     // Coming back from details puts the D-pad focus on the poster that was opened.
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
     val openedFocus = remember { FocusRequester() }
-    val openedShown = state.items.any { it.id == opened }
+    val openedShown = remember(state.items, opened) {
+        opened != null && state.items.any { it.id == opened }
+    }
     LaunchedEffect(openedShown) {
         if (openedShown) runCatching { openedFocus.requestFocus() }
     }

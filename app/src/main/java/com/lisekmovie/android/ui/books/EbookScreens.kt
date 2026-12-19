@@ -239,8 +239,7 @@ fun EbookCard(app: LisekApp, book: Ebook, onClick: () -> Unit, modifier: Modifie
 
 @Composable
 fun EbookScreen(app: LisekApp, bookId: String, nav: Nav, resumeTick: Int) {
-    val load = rememberLoad("ebook-$bookId") { app.api.ebook(bookId) }
-    LaunchedEffect(resumeTick) { if (resumeTick > 0) load.reload(silent = true) }
+    val load = rememberLoad("ebook-$bookId", resumeTick) { app.api.ebook(bookId) }
     // Back from the reader: show the new place.
     var seen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {

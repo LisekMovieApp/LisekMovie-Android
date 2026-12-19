@@ -131,7 +131,6 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
         private set
     var stats by mutableStateOf<PlaybackStats?>(null)
     var onStats: () -> PlaybackStats? = { null }
-    private var statsJob: Job? = null
 
     fun showNotice(text: String) {
         notice = text
@@ -153,15 +152,7 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
 
     private fun showStats(level: StatsLevel) {
         statsLevel = level
-        statsJob?.cancel()
-        if (level == StatsLevel.Off) return
-        stats = onStats()
-        statsJob = scope.launch {
-            while (statsLevel != StatsLevel.Off) {
-                delay(1_000)
-                stats = onStats()
-            }
-        }
+        if (level == StatsLevel.Off) stats = null
     }
 
     /** Called for every sign that someone is watching. */

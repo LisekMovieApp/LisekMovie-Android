@@ -244,8 +244,7 @@ fun BookCard(app: LisekApp, book: Audiobook, onClick: () -> Unit, modifier: Modi
 
 @Composable
 fun AudiobookScreen(app: LisekApp, bookId: String, nav: Nav, resumeTick: Int) {
-    val load = rememberLoad("audiobook-$bookId") { app.api.audiobook(bookId) }
-    LaunchedEffect(resumeTick) { if (resumeTick > 0) load.reload(silent = true) }
+    val load = rememberLoad("audiobook-$bookId", resumeTick) { app.api.audiobook(bookId) }
     val state by load.state.collectAsState()
     Box(Modifier.fillMaxSize().background(Tokens.Base)) {
         when (val s = state) {

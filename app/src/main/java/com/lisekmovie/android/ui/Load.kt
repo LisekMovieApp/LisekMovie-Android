@@ -2,6 +2,7 @@ package com.lisekmovie.android.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -28,7 +29,14 @@ sealed interface Load<out T> {
  * Loads a screen's data once and keeps it while the screen is on the back
  * stack, so going back does not reload it (and the focus/scroll position stays).
  */
-class LoadViewModel<T>(private val loader: suspend () -> T) : ViewModel() {
+class LoadViewModel<T>(private val loader: suspend () -> T, initialTick: Int = 0) : ViewModel() {
+    private val resume = ResumeRefresh(initialTick)
+    private var activeLoad: Job? = null
+
+    fun onResumeTick(tick: Int) {
+        if (resume.shouldRefresh(tick)) reload(silent = true)
+    }
+
     private val mutable = MutableStateFlow<Load<T>>(Load.Loading)
     val state: StateFlow<Load<T>> get() = mutable
 
@@ -41,8 +49,9 @@ class LoadViewModel<T>(private val loader: suspend () -> T) : ViewModel() {
 
     fun reload(silent: Boolean = false) {
         retry?.cancel()
+        activeLoad?.cancel()
         if (!silent) mutable.value = Load.Loading
-        viewModelScope.launch {
+        activeLoad = viewModelScope.launch {
             mutable.value = try {
                 Load.Ok(loader())
             } catch (e: CancellationException) {
@@ -68,9 +77,25 @@ class LoadViewModel<T>(private val loader: suspend () -> T) : ViewModel() {
     }
 }
 
+/** A newly created screen already loads the current data in init. */
+internal class ResumeRefresh(private var lastTick: Int) {
+    fun shouldRefresh(tick: Int): Boolean {
+        val changed = tick > 0 && tick != lastTick
+        lastTick = tick
+        return changed
+    }
+}
+
 @Composable
-inline fun <reified T> rememberLoad(key: String, noinline loader: suspend () -> T): LoadViewModel<T> =
-    viewModel(key = key) { LoadViewModel(loader) }
+inline fun <reified T> rememberLoad(
+    key: String,
+    resumeTick: Int = 0,
+    noinline loader: suspend () -> T,
+): LoadViewModel<T> {
+    val model = viewModel<LoadViewModel<T>>(key = key) { LoadViewModel(loader, resumeTick) }
+    LaunchedEffect(model, resumeTick) { model.onResumeTick(resumeTick) }
+    return model
+}
 
 /** User-facing message for an API error (status first, `error_code` second). */
 @StringRes

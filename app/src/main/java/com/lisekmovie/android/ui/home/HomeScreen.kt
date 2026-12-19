@@ -102,7 +102,7 @@ data class Nav(
 /** Home: hero, continue watching, Top 10 and the server's rows (`GET /api/home`). */
 @Composable
 fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
-    val load = rememberLoad("home") {
+    val load = rememberLoad("home", resumeTick) {
         coroutineScope {
             val feed = async { app.api.home() }
             val list = async { runCatching { app.api.watchList() }.getOrDefault(emptyList()) }
@@ -115,8 +115,6 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
             }
         }
     }
-    // Back from the player: refresh "continue watching" quietly.
-    LaunchedEffect(resumeTick) { if (resumeTick > 0) load.reload(silent = true) }
     val state by load.state.collectAsState()
 
     Box(Modifier.fillMaxSize().background(Tokens.Base)) {
@@ -152,7 +150,15 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
     }
     val slides = remember(data.feed) { heroItems(data.feed) }
     fun open(item: MediaItem) = nav.details(item.id)
-    val clean = { items: List<MediaItem> -> items.filterNot { it.isCollection } }
+    val rows = remember(data.feed) {
+        fun clean(items: List<MediaItem>) = items.filterNot { it.isCollection }
+        listOf(
+            R.string.row_recently_added to clean(data.feed.recentlyAdded),
+            R.string.row_top10 to clean(data.feed.top10),
+            R.string.row_recommended to clean(data.feed.recommended),
+            R.string.row_popular to clean(data.feed.popular),
+        )
+    }
 
     val top = statusBarHeight()
     val topBar = @Composable { modifier: Modifier -> TopBar(data.libraries, NavKey.HOME, nav, modifier = modifier) }
@@ -219,12 +225,6 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                     }
                 }
             }
-            val rows = listOf(
-                R.string.row_recently_added to clean(data.feed.recentlyAdded),
-                R.string.row_top10 to clean(data.feed.top10),
-                R.string.row_recommended to clean(data.feed.recommended),
-                R.string.row_popular to clean(data.feed.popular),
-            )
             for ((title, rowItems) in rows) {
                 if (rowItems.isEmpty()) continue
                 item(key = title) {

@@ -86,8 +86,7 @@ private enum class ListFilter(val label: Int) {
 fun MyListScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
     val dimens = LocalDimens.current
     val libraries = rememberLibraries(app)
-    val load = rememberLoad("my-list") { app.api.watchList() }
-    LaunchedEffect(resumeTick) { if (resumeTick > 0) load.reload(silent = true) }
+    val load = rememberLoad("my-list", resumeTick) { app.api.watchList() }
     val state by load.state.collectAsState()
     var filter by rememberSaveable { mutableStateOf(ListFilter.Continue) }
 

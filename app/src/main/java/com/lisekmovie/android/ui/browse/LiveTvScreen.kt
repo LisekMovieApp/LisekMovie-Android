@@ -19,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,8 +64,7 @@ fun LiveTvScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
     val dimens = LocalDimens.current
     val context = LocalContext.current
     val libraries = rememberLibraries(app)
-    val load = rememberLoad("live-channels") { app.api.liveChannels() }
-    LaunchedEffect(resumeTick) { if (resumeTick > 0) load.reload(silent = true) }
+    val load = rememberLoad("live-channels", resumeTick) { app.api.liveChannels() }
     val state by load.state.collectAsState()
     var group by rememberSaveable { mutableStateOf<String?>(null) }
 

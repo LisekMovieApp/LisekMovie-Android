@@ -85,7 +85,7 @@ data class DetailsData(
 /** Movie / series page (web `/media/[id]`): backdrop, poster, facts, play, seasons and episodes. */
 @Composable
 fun DetailsScreen(app: LisekApp, itemId: String, nav: Nav, resumeTick: Int) {
-    val load = rememberLoad("details-$itemId") {
+    val load = rememberLoad("details-$itemId", resumeTick) {
         coroutineScope {
             val item = async { app.api.mediaItem(itemId) }
             val details = async { runCatching { app.api.itemDetails(itemId) }.getOrNull() }
@@ -97,7 +97,6 @@ fun DetailsScreen(app: LisekApp, itemId: String, nav: Nav, resumeTick: Int) {
             DetailsData(media, details.await(), state.await(), seasons, credits.await(), collection)
         }
     }
-    LaunchedEffect(resumeTick) { if (resumeTick > 0) load.reload(silent = true) }
     val state by load.state.collectAsState()
     Box(Modifier.fillMaxSize().background(Tokens.Base)) {
         when (val s = state) {
@@ -284,8 +283,7 @@ private fun SeasonEpisodes(
     val seriesId = series.id
     val dimens = LocalDimens.current
     val canDownload = rememberCanDownload(app)
-    val load = rememberLoad("season-$seriesId-$season") { app.api.season(seriesId, season) }
-    LaunchedEffect(resumeTick) { if (resumeTick > 0) load.reload(silent = true) }
+    val load = rememberLoad("season-$seriesId-$season", resumeTick) { app.api.season(seriesId, season) }
     val state by load.state.collectAsState()
     Column(Modifier.padding(horizontal = dimens.pageX).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when (val s = state) {
