@@ -490,4 +490,5 @@
     <string name="code_denied">The sign-in was refused.</string>
     <string name="code_expired">The code expired. Try again.</string>
     <string name="code_unsupported">This server does not support signing in with a code. Update the server or use the password.</string>
+    <string name="player_decoder_failed">This device could not decode the video. Try a lower quality or a different audio track.</string>
 </resources>

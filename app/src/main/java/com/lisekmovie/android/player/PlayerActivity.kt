@@ -163,10 +163,13 @@ class PlayerActivity : ComponentActivity() {
                         subtitle = subtitlePick?.takeIf { it.isNotEmpty() },
                     ),
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 fail(e)
                 return@launch
             }
+            if (isFinishing || isDestroyed || finished) { stopUnplayed(response); return@launch }
             // No stream picked yet: ask again for the first preferred audio language the file has.
             if (audioIndex == null) {
                 val wanted = PlaybackPrefs.pickAudio(response.audioTracks, response.selectedAudioStreamIndex)
@@ -187,7 +190,7 @@ class PlayerActivity : ComponentActivity() {
 
     /** The stream broke (network, WireGuard, server restart): start again where it stopped. */
     private fun beginReconnect() {
-        if (reconnect?.isActive == true || isFinishing) return
+        if (reconnect?.isActive == true || isFinishing || isDestroyed || finished) return
         val old = session ?: lastSession ?: return fail()
         val at = lastPosition / 1000.0
         heartbeat?.cancel()
@@ -214,6 +217,7 @@ class PlayerActivity : ComponentActivity() {
                     ui.reconnecting = null
                     return@launch fail(e)
                 }
+                if (isFinishing || isDestroyed || finished) { stopUnplayed(response); return@launch }
                 ui.reconnecting = null
                 session = response
                 showSession(response)
@@ -242,14 +246,17 @@ class PlayerActivity : ComponentActivity() {
             while (isActive) {
                 delay(1000)
                 val p = player ?: continue
-                if (p.playbackState != Player.STATE_ENDED && p.currentPosition > 0) lastPosition = p.currentPosition
+                if (session != null && p.playbackState == Player.STATE_READY) lastPosition = p.currentPosition.coerceAtLeast(0L)
+                onBuffering(p.playbackState == Player.STATE_BUFFERING)
                 history.add(p.totalBufferedDuration / 1000f, bandwidth.toFloat())
                 val since = stallSince ?: continue
-                val stalled = System.currentTimeMillis() - since
+                val stalled = android.os.SystemClock.elapsedRealtime() - since
                 if (stalled >= DEAD_STALL_MS) {
                     beginReconnect()
                     continue
                 }
+                val now = android.os.SystemClock.elapsedRealtime()
+                while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
                 if (stalls.size >= STALLS_TO_LOWER || stalled >= LONG_STALL_MS) lowerQuality()
             }
         }
@@ -257,7 +264,7 @@ class PlayerActivity : ComponentActivity() {
 
     private fun onBuffering(buffering: Boolean) {
         val p = player ?: return
-        val now = System.currentTimeMillis()
+        val now = android.os.SystemClock.elapsedRealtime()
         if (!buffering || !p.playWhenReady || session == null) {
             stallSince = null
             return
@@ -406,7 +413,7 @@ class PlayerActivity : ComponentActivity() {
                 },
             )
         }
-        val now = System.currentTimeMillis()
+        val now = android.os.SystemClock.elapsedRealtime()
         val recentStalls = stalls.count { now - it <= STALL_WINDOW_MS }
         network += StatsRow(
             getString(R.string.stats_stalls),
@@ -552,7 +559,7 @@ class PlayerActivity : ComponentActivity() {
         exo.playWhenReady = true
         lastSession = response
         lastPosition = (response.positionSeconds * 1000).toLong()
-        settledFrom = System.currentTimeMillis()
+        settledFrom = android.os.SystemClock.elapsedRealtime()
         stallSince = null
         startHeartbeat()
         watchStalls()
@@ -586,7 +593,7 @@ class PlayerActivity : ComponentActivity() {
 
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                settledFrom = System.currentTimeMillis()
+                settledFrom = android.os.SystemClock.elapsedRealtime()
                 stallSince = null
                 lastPosition = new.positionMs
                 report("seek")
@@ -600,7 +607,13 @@ class PlayerActivity : ComponentActivity() {
 
         // A stream from the server that breaks is brought back, not given up.
         override fun onPlayerError(error: PlaybackException) {
-            if (session != null || lastSession != null) beginReconnect() else fail()
+            // An error from the old player while a replacement session starts is stale.
+            if (session == null) return
+            if (isPermanentDecoderFailure(error.errorCode)) {
+                failDecoder()
+            } else {
+                beginReconnect()
+            }
         }
     }
 
@@ -669,8 +682,7 @@ class PlayerActivity : ComponentActivity() {
     private fun onEnded() {
         val ended = session ?: return
         // Ended long before the end: the connection broke, the film did not end.
-        val length = player?.duration?.takeIf { it != C.TIME_UNSET && it > 0 } ?: ((ended.durationSeconds ?: 0.0) * 1000).toLong()
-        if (length > 0 && lastPosition + EARLY_END_MS < length) return beginReconnect()
+        if (endedEarly(lastPosition, ended.durationSeconds, player?.duration)) return beginReconnect()
         report("ended")
         session = null
         heartbeat?.cancel()
@@ -749,7 +761,16 @@ class PlayerActivity : ComponentActivity() {
         heartbeat?.cancel()
         report("stop")
         session = null
+        stallSince = null
+        stalls.clear()
+        player?.stop()
         start(s.itemId, startOver = false, startAt = position)
+    }
+
+    private fun failDecoder() {
+        if (isFinishing || isDestroyed || finished) return
+        Toast.makeText(this, R.string.player_decoder_failed, Toast.LENGTH_LONG).show()
+        finish()
     }
 
     private fun fail(error: Throwable? = null) {
@@ -833,9 +854,6 @@ class PlayerActivity : ComponentActivity() {
         /** Buffering just after a start or seek is expected. */
         private const val SETTLE_MS = 4_000L
 
-        /** An end this far before the real end is a broken connection. */
-        private const val EARLY_END_MS = 30_000L
-
         /** Episodes in a row the countdown may start with nobody touching anything. */
         private const val AUTO_ADVANCE_LIMIT = 3
         private var autoAdvances = 0
@@ -862,4 +880,24 @@ class PlayerActivity : ComponentActivity() {
                     if (subtitle != null) putExtra(EXTRA_SUBTITLE, subtitle)
                 }
     }
+}
+
+// A truncated or interrupted HLS playlist can report a shorter duration than
+// the movie itself. Prefer the server's duration when it is available.
+internal fun endedEarly(positionMs: Long, serverSeconds: Double?, playerDurationMs: Long?): Boolean {
+    val expected = serverSeconds?.takeIf { it.isFinite() && it > 0 }
+        ?.let { (it * 1000).toLong() }?.takeIf { it > 0 }
+        ?: playerDurationMs?.takeIf { it > 0 } ?: return false
+    return expected > 30_000L && positionMs.coerceAtLeast(0L) < expected - 30_000L
+}
+
+// Reopening the exact same stream does not fix a decoder that cannot handle
+// its format. Network and reclaimed codec resources can still recover.
+internal fun isPermanentDecoderFailure(code: Int): Boolean = when (code) {
+    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED -> true
+    else -> false
 }

@@ -489,4 +489,5 @@
     <string name="code_denied">Logowanie zostało odrzucone.</string>
     <string name="code_expired">Kod wygasł. Spróbuj ponownie.</string>
     <string name="code_unsupported">Ten serwer nie obsługuje logowania kodem. Zaktualizuj serwer albo zaloguj się hasłem.</string>
+    <string name="player_decoder_failed">Urządzenie nie może zdekodować filmu. Spróbuj niższej jakości lub innej ścieżki audio.</string>
 </resources>
