@@ -482,4 +482,11 @@
     <string name="reason_subtitle_hls">napisy wymagają strumienia</string>
     <string name="reason_keyframes">plik nie ma indeksu klatek kluczowych</string>
     <string name="reason_remux_disabled">remux wyłączony na serwerze</string>
+    <string name="sign_in_with_code">Zaloguj kodem</string>
+    <string name="code_hint">Na telefonie lub komputerze, na którym jesteś już zalogowany, otwórz ten adres i wpisz kod:</string>
+    <string name="code_scan_hint">Albo zeskanuj kod aparatem telefonu.</string>
+    <string name="code_waiting">Czekam na potwierdzenie… Kod jest ważny 10 minut.</string>
+    <string name="code_denied">Logowanie zostało odrzucone.</string>
+    <string name="code_expired">Kod wygasł. Spróbuj ponownie.</string>
+    <string name="code_unsupported">Ten serwer nie obsługuje logowania kodem. Zaktualizuj serwer albo zaloguj się hasłem.</string>
 </resources>

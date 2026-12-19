@@ -13,6 +13,10 @@
       "required": false,
       "what": "Smaller poster copies, so libraries load faster."
     },
+    "device_code": {
+      "required": false,
+      "what": "Sign in with a code or QR shown on the phone or TV (/link)."
+    },
     "bug_reports": {
       "required": false,
       "what": "Settings > Report a problem."

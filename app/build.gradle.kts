@@ -98,6 +98,8 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
+    // QR code of the sign-in link (login with a code). Apache-2.0, no Android deps.
+    implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
 }

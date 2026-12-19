@@ -132,6 +132,48 @@ class ApiClient(
         return call(request, serializer(), authed = false)
     }
 
+    /**
+     * `POST /api/auth/device/start` (server API 1): a short code the user
+     * approves on another device (`/link` in the web panel). An older server
+     * answers 404.
+     */
+    suspend fun startDeviceCode(baseUrl: HttpUrl): DeviceCodeStart {
+        val body = DeviceCodeStartRequest(
+            client = info.client,
+            device = info.device,
+            deviceId = info.deviceId,
+            clientVersion = info.version,
+            platform = "android",
+        )
+        val request = Request.Builder()
+            .url(join(baseUrl, "api/auth/device/start"))
+            .post(encode(body))
+            .build()
+        return call(request, serializer(), authed = false)
+    }
+
+    /**
+     * `POST /api/auth/device/token`: one poll. Call it every `interval`
+     * seconds (plus 5 after [DevicePoll.SlowDown]).
+     */
+    suspend fun pollDeviceCode(baseUrl: HttpUrl, deviceCode: String): DevicePoll {
+        val request = Request.Builder()
+            .url(join(baseUrl, "api/auth/device/token"))
+            .post(encode(DeviceCodeTokenRequest(deviceCode, refresh = false)))
+            .build()
+        return try {
+            DevicePoll.Approved(call(request, serializer<LoginResponse>(), authed = false))
+        } catch (e: ApiException) {
+            if (e.status != 400) throw e
+            when (e.code) {
+                "authorization_pending" -> DevicePoll.Pending
+                "slow_down" -> DevicePoll.SlowDown
+                "access_denied" -> DevicePoll.Denied
+                else -> DevicePoll.Expired
+            }
+        }
+    }
+
     // ---- signed-in endpoints ----------------------------------------------
 
     suspend fun logout() {

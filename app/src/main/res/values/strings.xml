@@ -483,4 +483,11 @@
     <string name="reason_subtitle_hls">subtitles need a stream</string>
     <string name="reason_keyframes">file has no keyframe index</string>
     <string name="reason_remux_disabled">remux turned off on the server</string>
+    <string name="sign_in_with_code">Sign in with a code</string>
+    <string name="code_hint">On a phone or computer where you are already signed in, open this address and enter the code:</string>
+    <string name="code_scan_hint">Or scan the code with your phone\'s camera.</string>
+    <string name="code_waiting">Waiting for approval… The code is valid for 10 minutes.</string>
+    <string name="code_denied">The sign-in was refused.</string>
+    <string name="code_expired">The code expired. Try again.</string>
+    <string name="code_unsupported">This server does not support signing in with a code. Update the server or use the password.</string>
 </resources>

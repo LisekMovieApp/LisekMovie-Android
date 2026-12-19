@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -33,16 +34,24 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.data.ApiClient
 import com.lisekmovie.android.data.ApiException
+import com.lisekmovie.android.data.DeviceCodeStart
+import com.lisekmovie.android.data.DevicePoll
 import com.lisekmovie.android.data.LoginResponse
 import com.lisekmovie.android.ui.settings.PasswordForm
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
+import com.lisekmovie.android.ui.components.QrCode
 import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Login for one server (web panel's /login: logo, subtitle, form on a surface panel). */
@@ -54,6 +63,8 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(if (expired) R.string.session_expired else null) }
     var restricted by remember { mutableStateOf<LoginResponse?>(null) }
+    // Sign-in with a code (device flow): the code shown while waiting for approval.
+    var code by remember { mutableStateOf<DeviceCodeStart?>(null) }
     val scope = rememberCoroutineScope()
     val focus = remember { FocusRequester() }
     // On TV the field only takes focus here; the keyboard opens on OK (see LisekTextField).
@@ -65,6 +76,16 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
     }
     val canSubmit = !busy && username.isNotBlank() && password.isNotEmpty()
 
+    fun loggedIn(response: LoginResponse) {
+        password = ""
+        if (response.user.mustChangePassword) {
+            // A restricted session: it can only set the new password (as on desktop).
+            restricted = response
+        } else {
+            app.signedIn(server, response.token, response.user.username.ifEmpty { username.trim() }, response.user.uiLanguage)
+        }
+    }
+
     fun submit() {
         if (!canSubmit) return
         val base = server.baseUrl ?: return
@@ -72,19 +93,66 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
         error = null
         scope.launch {
             try {
-                val response = app.api.login(base, username, password)
-                if (response.user.mustChangePassword) {
-                    // A restricted session: it can only set the new password (as on desktop).
-                    password = ""
-                    restricted = response
-                } else {
-                    password = ""
-                    app.signedIn(server, response.token, response.user.username.ifEmpty { username.trim() }, response.user.uiLanguage)
-                }
+                loggedIn(app.api.login(base, username, password))
             } catch (e: ApiException) {
                 error = loginError(e)
             } finally {
                 busy = false
+            }
+        }
+    }
+
+    fun startCode() {
+        val base = server.baseUrl ?: return
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                code = app.api.startDeviceCode(base)
+            } catch (e: ApiException) {
+                // An older server has no device codes.
+                error = if (e.status == 404 || e.status == 405 || e.status == 400) R.string.code_unsupported else loginError(e)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    // Polls while a code is shown; leaving the screen or Cancel stops it.
+    LaunchedEffect(code) {
+        val start = code ?: return@LaunchedEffect
+        val base = server.baseUrl ?: return@LaunchedEffect
+        var interval = start.interval.coerceIn(1, 60)
+        while (true) {
+            delay(interval * 1000)
+            val poll = try {
+                app.api.pollDeviceCode(base, start.deviceCode)
+            } catch (e: ApiException) {
+                // A dropped connection: keep waiting, the code is still valid.
+                if (e.status == 0 && e.code == "connect") continue
+                error = loginError(e)
+                code = null
+                return@LaunchedEffect
+            }
+            when (poll) {
+                DevicePoll.Pending -> {}
+                DevicePoll.SlowDown -> interval = (interval + 5).coerceAtMost(60)
+                DevicePoll.Denied -> {
+                    error = R.string.code_denied
+                    code = null
+                    return@LaunchedEffect
+                }
+                DevicePoll.Expired -> {
+                    error = R.string.code_expired
+                    code = null
+                    return@LaunchedEffect
+                }
+                is DevicePoll.Approved -> {
+                    code = null
+                    loggedIn(poll.login)
+                    return@LaunchedEffect
+                }
             }
         }
     }
@@ -122,6 +190,11 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
     }
 
     val tv = LocalDimens.current.isTv
+    code?.let { start ->
+        val base = server.baseUrl ?: return
+        CodeView(start, base, server.name, tv, onCancel = { code = null })
+        return
+    }
     val heading = @Composable {
         Image(painterResource(R.drawable.logo_text), contentDescription = "LisekMovie", modifier = Modifier.width(160.dp))
         Spacer(Modifier.height(8.dp))
@@ -175,7 +248,11 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
                     signIn(Modifier)
                 }
                 error?.let { Text(stringResource(it), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
-                LisekButton(stringResource(R.string.back_to_servers), onClick = onBack, primary = false)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Typing a password with a remote is slow: a code approved on the phone is easier.
+                    LisekButton(stringResource(R.string.sign_in_with_code), onClick = ::startCode, primary = false, enabled = !busy)
+                    LisekButton(stringResource(R.string.back_to_servers), onClick = onBack, primary = false)
+                }
             }
         }
         return
@@ -198,7 +275,95 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
                 passwordField(Modifier.fillMaxWidth())
                 error?.let { Text(stringResource(it), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
                 signIn(Modifier.fillMaxWidth().padding(top = 12.dp))
+                LisekButton(
+                    stringResource(R.string.sign_in_with_code),
+                    onClick = ::startCode,
+                    primary = false,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 LisekButton(stringResource(R.string.back_to_servers), onClick = onBack, primary = false, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+/**
+ * The approval page on the address this app uses for the server, with the
+ * code filled in when [code] is given. The server's own
+ * `verification_uri_complete` is built from the request's Host header,
+ * which may be an address the phone cannot reach.
+ */
+internal fun codeLink(base: okhttp3.HttpUrl, code: String?): String {
+    val page = ApiClient.join(base, "link")
+    return if (code == null) page.toString() else page.newBuilder().addQueryParameter("code", code).build().toString()
+}
+
+/** The code to approve on another device: address, code and a QR code of the link. */
+@Composable
+private fun CodeView(start: DeviceCodeStart, base: okhttp3.HttpUrl, serverName: String, tv: Boolean, onCancel: () -> Unit) {
+    val cancelFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { cancelFocus.requestFocus() } }
+    val panel = Modifier
+        .border(1.dp, Tokens.Surface, Tokens.RadiusLg)
+        .background(Tokens.Surface.copy(alpha = 0.6f), Tokens.RadiusLg)
+        .padding(24.dp)
+    val details = @Composable {
+        Text(stringResource(R.string.sign_in_with_code), style = MaterialTheme.typography.titleLarge, color = Tokens.TextPrimary)
+        Text(serverName, style = MaterialTheme.typography.bodySmall, color = Tokens.Gold)
+        Text(stringResource(R.string.code_hint), style = MaterialTheme.typography.bodyMedium, color = Tokens.TextBody)
+        Text(codeLink(base, null), style = MaterialTheme.typography.bodyLarge, color = Tokens.TextPrimary, fontWeight = FontWeight.SemiBold)
+        Text(
+            start.userCode,
+            color = Tokens.Gold,
+            fontSize = if (tv) 48.sp else 40.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Monospace,
+            letterSpacing = 4.sp,
+        )
+        Text(stringResource(R.string.code_waiting), style = MaterialTheme.typography.bodyMedium, color = Tokens.TextMuted)
+    }
+    val qr = @Composable { side: androidx.compose.ui.unit.Dp ->
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            QrCode(codeLink(base, start.userCode), Modifier.size(side))
+            Text(stringResource(R.string.code_scan_hint), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted)
+        }
+    }
+    val cancel = @Composable { modifier: Modifier ->
+        LisekButton(stringResource(R.string.cancel), onClick = onCancel, primary = false, modifier = modifier.focusRequester(cancelFocus))
+    }
+
+    if (tv) {
+        Row(
+            Modifier.fillMaxSize().background(Tokens.Base).padding(horizontal = 48.dp, vertical = 40.dp),
+            horizontalArrangement = Arrangement.spacedBy(48.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(panel.widthIn(max = 560.dp).weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Image(painterResource(R.drawable.logo_text), contentDescription = "LisekMovie", modifier = Modifier.width(160.dp))
+                details()
+                cancel(Modifier)
+            }
+            qr(240.dp)
+        }
+        return
+    }
+
+    Box(Modifier.fillMaxSize().background(Tokens.Base), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier
+                .widthIn(max = 400.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(painterResource(R.drawable.logo_text), contentDescription = "LisekMovie", modifier = Modifier.width(160.dp))
+            Spacer(Modifier.height(24.dp))
+            Column(panel.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                details()
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { qr(200.dp) }
+                cancel(Modifier.fillMaxWidth())
             }
         }
     }

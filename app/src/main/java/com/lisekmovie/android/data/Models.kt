@@ -48,6 +48,63 @@ data class LoginRequest(
     @SerialName("client_version") val clientVersion: String,
 )
 
+/** `POST /api/auth/device/start`: who asks for a sign-in code. */
+@Serializable
+data class DeviceCodeStartRequest(
+    val client: String,
+    val device: String,
+    @SerialName("device_id") val deviceId: String,
+    @SerialName("client_version") val clientVersion: String,
+    // No defaults here: the JSON encoder leaves default values out.
+    val platform: String,
+)
+
+/** `POST /api/auth/device/start`: the code to approve on another device. */
+@Serializable
+data class DeviceCodeStart(
+    /** Secret the app polls with; never shown. */
+    @SerialName("device_code") val deviceCode: String,
+    /** What the user types, e.g. `ACDE-FGHJ`. */
+    @SerialName("user_code") val userCode: String,
+    /** The approval page (`{server}/link`). */
+    @SerialName("verification_uri") val verificationUri: String = "",
+    @SerialName("verification_uri_complete") val verificationUriComplete: String = "",
+    @SerialName("expires_in") val expiresIn: Long = 600,
+    /** Seconds between polls. */
+    val interval: Long = 5,
+) {
+    override fun toString() = "DeviceCodeStart(userCode=$userCode, expiresIn=$expiresIn)"
+}
+
+/**
+ * `POST /api/auth/device/token`. `refresh = false` asks for the classic
+ * long-lived token (the server's default is a refresh-token session).
+ * No default value: the JSON encoder would leave it out.
+ */
+@Serializable
+data class DeviceCodeTokenRequest(
+    @SerialName("device_code") val deviceCode: String,
+    val refresh: Boolean,
+)
+
+/** One poll of a device code. */
+sealed interface DevicePoll {
+    /** Not decided yet: poll again after the interval. */
+    data object Pending : DevicePoll
+
+    /** Polled too fast: wait 5 s longer from now on. */
+    data object SlowDown : DevicePoll
+
+    /** The user refused. */
+    data object Denied : DevicePoll
+
+    /** The code expired or was used: start again. */
+    data object Expired : DevicePoll
+
+    /** Approved: signed in. */
+    data class Approved(val login: LoginResponse) : DevicePoll
+}
+
 @Serializable
 data class LanguageRequest(@SerialName("ui_language") val uiLanguage: String)
 
