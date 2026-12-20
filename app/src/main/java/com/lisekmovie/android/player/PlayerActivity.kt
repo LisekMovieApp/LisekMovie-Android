@@ -41,10 +41,12 @@ import com.lisekmovie.android.data.StartResponse
 import com.lisekmovie.android.data.isTemporary
 import com.lisekmovie.android.ui.errorMessage
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Countdown before the next episode starts by itself. */
 internal const val NEXT_UP_SECONDS = 10
@@ -152,24 +154,20 @@ class PlayerActivity : ComponentActivity() {
     private fun start(itemId: String, startOver: Boolean, startAt: Double? = null) {
         lifecycleScope.launch {
             val response = try {
-                app.api.startPlayback(
-                    itemId,
-                    StartRequest(
-                        client = Capabilities.detect(this@PlayerActivity),
-                        startPositionSeconds = startAt ?: if (startOver) 0.0 else null,
-                        audioStreamIndex = audioIndex,
-                        maxHeight = quality.maxHeight,
-                        maxBitrateKbps = quality.maxBitrateKbps,
-                        subtitle = subtitlePick?.takeIf { it.isNotEmpty() },
-                    ),
-                )
+                startSession(itemId, startRequest(startAt, startOver)) ?: return@launch
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // A restart (lower quality, new track) while the network is down: reconnect
+                // from the same place instead of closing the player.
+                if (lastSession != null && e.isTemporary()) {
+                    startAt?.let { lastPosition = (it * 1000).toLong() }
+                    beginReconnect()
+                    return@launch
+                }
                 fail(e)
                 return@launch
             }
-            if (isFinishing || isDestroyed || finished) { stopUnplayed(response); return@launch }
             // No stream picked yet: ask again for the first preferred audio language the file has.
             if (audioIndex == null) {
                 val wanted = PlaybackPrefs.pickAudio(response.audioTracks, response.selectedAudioStreamIndex)
@@ -209,7 +207,7 @@ class PlayerActivity : ComponentActivity() {
                     com.lisekmovie.android.data.NetworkState.back.first()
                 }
                 val response = try {
-                    app.api.startPlayback(old.itemId, startRequest(startAt = at, startOver = false))
+                    startSession(old.itemId, startRequest(startAt = at, startOver = false)) ?: return@launch
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -217,7 +215,6 @@ class PlayerActivity : ComponentActivity() {
                     ui.reconnecting = null
                     return@launch fail(e)
                 }
-                if (isFinishing || isDestroyed || finished) { stopUnplayed(response); return@launch }
                 ui.reconnecting = null
                 session = response
                 showSession(response)
@@ -229,6 +226,21 @@ class PlayerActivity : ComponentActivity() {
             fail()
         }
     }
+
+    /**
+     * Starts a server session. The request is not cancelled when the screen closes, so a
+     * session that arrives after that is still stopped on the server; then this gives null.
+     */
+    private suspend fun startSession(itemId: String, request: StartRequest): StartResponse? =
+        withContext(NonCancellable) {
+            val response = app.api.startPlayback(itemId, request)
+            if (isFinishing || isDestroyed || finished) {
+                stopUnplayed(response)
+                null
+            } else {
+                response
+            }
+        }
 
     private fun startRequest(startAt: Double?, startOver: Boolean) = StartRequest(
         client = Capabilities.detect(this),
