@@ -32,8 +32,10 @@ object NetworkState {
                     if (wasOffline) backFlow.tryEmit(Unit)
                 }
 
+                // The default network is gone. activeNetwork may still name it here, so do not
+                // ask it; a replacement network arrives through onAvailable.
                 override fun onLost(network: Network) {
-                    onlineState.value = connectivity.activeNetwork != null
+                    onlineState.value = false
                 }
             })
         }

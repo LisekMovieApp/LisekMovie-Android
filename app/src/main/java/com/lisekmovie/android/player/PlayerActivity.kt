@@ -161,8 +161,7 @@ class PlayerActivity : ComponentActivity() {
                 // A restart (lower quality, new track) while the network is down: reconnect
                 // from the same place instead of closing the player.
                 if (lastSession != null && e.isTemporary()) {
-                    startAt?.let { lastPosition = (it * 1000).toLong() }
-                    beginReconnect()
+                    beginReconnect(itemId, startAt ?: if (startOver) 0.0 else null)
                     return@launch
                 }
                 fail(e)
@@ -186,13 +185,18 @@ class PlayerActivity : ComponentActivity() {
 
     // ---- getting a broken stream back ----------------------------------------------
 
-    /** The stream broke (network, WireGuard, server restart): start again where it stopped. */
-    private fun beginReconnect() {
+    /**
+     * The stream broke (network, WireGuard, server restart): start again where it stopped.
+     * With [itemId], a start of that item (restart, next episode) failed: try it again at
+     * [startAt] (null: where the server has it).
+     */
+    private fun beginReconnect(itemId: String? = null, startAt: Double? = null) {
         if (reconnect?.isActive == true || isFinishing || isDestroyed || finished) return
         val old = session ?: lastSession ?: return fail()
-        val at = lastPosition / 1000.0
+        val target = itemId ?: old.itemId
+        val at = if (itemId != null) startAt else lastPosition / 1000.0
         heartbeat?.cancel()
-        stopUnplayed(old.copy(positionSeconds = at))
+        if (itemId == null) stopUnplayed(old.copy(positionSeconds = at ?: 0.0))
         session = null
         stallSince = null
         stalls.clear()
@@ -207,7 +211,7 @@ class PlayerActivity : ComponentActivity() {
                     com.lisekmovie.android.data.NetworkState.back.first()
                 }
                 val response = try {
-                    startSession(old.itemId, startRequest(startAt = at, startOver = false)) ?: return@launch
+                    startSession(target, startRequest(startAt = at, startOver = false)) ?: return@launch
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -512,7 +516,8 @@ class PlayerActivity : ComponentActivity() {
             if (shownItem != response.itemId) return@launch
             if (item.title.isNotBlank()) ui.title = item.title
             ui.subtitle = episodeLabel(item.season, item.episode) ?: item.year?.toString()
-            if (item.episode == null) return@launch
+            // Episodes can come back without season and episode numbers: ask the server anyway
+            // (a film gives no next episode).
             val following = runCatching { app.api.nextEpisode(response.itemId) }.getOrNull() ?: return@launch
             if (shownItem != response.itemId) return@launch
             next = following
