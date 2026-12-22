@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.lisekmovie.android.data.Capabilities
@@ -54,6 +56,7 @@ import com.lisekmovie.android.ui.browse.LiveTvScreen
 import com.lisekmovie.android.ui.browse.MyListScreen
 import com.lisekmovie.android.ui.browse.PersonScreen
 import com.lisekmovie.android.ui.browse.SearchScreen
+import com.lisekmovie.android.ui.components.LocalFileMarks
 import com.lisekmovie.android.ui.details.DetailsScreen
 import com.lisekmovie.android.ui.downloads.DownloadsScreen
 import com.lisekmovie.android.ui.home.HomeScreen
@@ -309,37 +312,43 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(openNowPlaying) {
             if (openNowPlaying > 0 && (app.audio.state.value.active || app.book.state.value.active)) actions.nowPlaying()
         }
-        NavHost(nav, startDestination = "home") {
-            composable("home") { HomeScreen(app, actions, resumeTick) }
-            composable("library/{id}") { entry ->
-                LibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions)
+        // Every page change is a chance to refresh the file marks (kept for five minutes).
+        val page by nav.currentBackStackEntryAsState()
+        LaunchedEffect(page, resumeTick) { app.refreshFileMarks() }
+        val marks by app.fileMarks.collectAsState()
+        CompositionLocalProvider(LocalFileMarks provides marks) {
+            NavHost(nav, startDestination = "home") {
+                composable("home") { HomeScreen(app, actions, resumeTick) }
+                composable("library/{id}") { entry ->
+                    LibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions)
+                }
+                composable("details/{id}") { entry ->
+                    DetailsScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick)
+                }
+                composable("search?q={q}", listOf(navArgument("q") { type = NavType.StringType; nullable = true })) { entry ->
+                    SearchScreen(app, actions, entry.arguments?.getString("q").orEmpty())
+                }
+                composable("my-list") { MyListScreen(app, actions, resumeTick) }
+                composable("live-tv") { LiveTvScreen(app, actions, resumeTick) }
+                composable("person/{id}") { entry -> PersonScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                composable("collection/{id}") { entry -> CollectionScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                composable("settings") { SettingsRoute(onBack = { nav.popBackStack() }) }
+                composable("music/{id}") { entry -> MusicLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                composable("album/{id}") { entry -> AlbumScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                composable("artist/{id}") { entry -> ArtistScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                composable("playlist/{id}") { entry ->
+                    PlaylistScreen(app, entry.arguments?.getString("id").orEmpty(), actions, onDeleted = { nav.popBackStack() })
+                }
+                composable("audiobooks/{id}") { entry -> AudiobookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                composable("audiobook/{id}") { entry -> AudiobookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                composable("ebooks/{id}") { entry -> EbookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                composable("ebook/{id}") { entry -> EbookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                composable("read/{book}/{file}") { entry ->
+                    ReaderScreen(app, entry.arguments?.getString("book").orEmpty(), entry.arguments?.getString("file").orEmpty(), onClose = { nav.popBackStack() })
+                }
+                composable("now-playing") { NowPlayingRoute(actions, onBack = { nav.popBackStack() }) }
+                composable("downloads") { DownloadsScreen(app, onBack = { nav.popBackStack() }, resumeTick = resumeTick) }
             }
-            composable("details/{id}") { entry ->
-                DetailsScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick)
-            }
-            composable("search?q={q}", listOf(navArgument("q") { type = NavType.StringType; nullable = true })) { entry ->
-                SearchScreen(app, actions, entry.arguments?.getString("q").orEmpty())
-            }
-            composable("my-list") { MyListScreen(app, actions, resumeTick) }
-            composable("live-tv") { LiveTvScreen(app, actions, resumeTick) }
-            composable("person/{id}") { entry -> PersonScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("collection/{id}") { entry -> CollectionScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("settings") { SettingsRoute(onBack = { nav.popBackStack() }) }
-            composable("music/{id}") { entry -> MusicLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("album/{id}") { entry -> AlbumScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("artist/{id}") { entry -> ArtistScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("playlist/{id}") { entry ->
-                PlaylistScreen(app, entry.arguments?.getString("id").orEmpty(), actions, onDeleted = { nav.popBackStack() })
-            }
-            composable("audiobooks/{id}") { entry -> AudiobookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
-            composable("audiobook/{id}") { entry -> AudiobookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
-            composable("ebooks/{id}") { entry -> EbookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
-            composable("ebook/{id}") { entry -> EbookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
-            composable("read/{book}/{file}") { entry ->
-                ReaderScreen(app, entry.arguments?.getString("book").orEmpty(), entry.arguments?.getString("file").orEmpty(), onClose = { nav.popBackStack() })
-            }
-            composable("now-playing") { NowPlayingRoute(actions, onBack = { nav.popBackStack() }) }
-            composable("downloads") { DownloadsScreen(app, onBack = { nav.popBackStack() }, resumeTick = resumeTick) }
         }
     }
 

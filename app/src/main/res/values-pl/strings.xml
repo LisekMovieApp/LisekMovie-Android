@@ -492,4 +492,13 @@
     <string name="code_expired">Kod wygasł. Spróbuj ponownie.</string>
     <string name="code_unsupported">Ten serwer nie obsługuje logowania kodem. Zaktualizuj serwer albo zaloguj się hasłem.</string>
     <string name="player_decoder_failed">Urządzenie nie może zdekodować filmu. Spróbuj niższej jakości lub innej ścieżki audio.</string>
+    <!-- File state: missing or replaced -->
+    <string name="file_missing">Niedostępne</string>
+    <string name="file_reuploaded">Zreuploadowano</string>
+    <string name="file_play_unavailable">Plik niedostępny, nie można odtworzyć</string>
+    <string name="file_missing_note">Serwer nie znajduje pliku na dysku. Odtwarzanie wróci samo, gdy plik się pojawi.</string>
+    <string name="file_resolution">Rozdzielczość</string>
+    <string name="file_size">Rozmiar</string>
+    <string name="file_codec">Kodek</string>
+    <string name="file_length">Czas trwania</string>
 </resources>

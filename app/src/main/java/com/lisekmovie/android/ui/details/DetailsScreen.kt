@@ -1,5 +1,6 @@
 package com.lisekmovie.android.ui.details
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +49,8 @@ import com.lisekmovie.android.R
 import com.lisekmovie.android.data.Collection
 import com.lisekmovie.android.data.Credit
 import com.lisekmovie.android.data.Episode
+import com.lisekmovie.android.data.FileMark
+import com.lisekmovie.android.data.FileStatus
 import com.lisekmovie.android.data.ItemDetails
 import com.lisekmovie.android.data.MediaItem
 import com.lisekmovie.android.data.SeasonCard
@@ -54,9 +58,11 @@ import com.lisekmovie.android.data.WatchState
 import com.lisekmovie.android.ui.Load
 import com.lisekmovie.android.ui.browse.roleLabel
 import com.lisekmovie.android.ui.components.ErrorState
+import com.lisekmovie.android.ui.components.FileChip
 import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.Loading
+import com.lisekmovie.android.ui.components.LocalFileMarks
 import com.lisekmovie.android.ui.components.MediaRow
 import com.lisekmovie.android.ui.components.PersonCard
 import com.lisekmovie.android.ui.components.PosterCard
@@ -80,6 +86,8 @@ data class DetailsData(
     val seasons: List<SeasonCard>,
     val credits: List<Credit> = emptyList(),
     val collection: Collection? = null,
+    /** Whether the file is missing or was replaced; null: not known, which never stops playing. */
+    val file: FileStatus? = null,
 )
 
 /** Movie / series page (web `/media/[id]`): backdrop, poster, facts, play, seasons and episodes. */
@@ -90,11 +98,12 @@ fun DetailsScreen(app: LisekApp, itemId: String, nav: Nav, resumeTick: Int) {
             val item = async { app.api.mediaItem(itemId) }
             val details = async { runCatching { app.api.itemDetails(itemId) }.getOrNull() }
             val state = async { runCatching { app.api.watchStateOf(itemId) }.getOrNull() }
+            val file = async { runCatching { app.api.fileStatus(itemId) }.getOrNull() }
             val credits = async { runCatching { app.api.people(itemId) }.getOrDefault(emptyList()) }
             val media = item.await()
             val seasons = if (media.isSeries) runCatching { app.api.seasonCards(itemId) }.getOrDefault(emptyList()) else emptyList()
             val collection = if (media.isSeries) null else runCatching { app.api.collectionOf(itemId) }.getOrNull()
-            DetailsData(media, details.await(), state.await(), seasons, credits.await(), collection)
+            DetailsData(media, details.await(), state.await(), seasons, credits.await(), collection, file.await())
         }
     }
     val state by load.state.collectAsState()
@@ -112,6 +121,7 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
     val dimens = LocalDimens.current
     val item = data.item
     val details = data.details
+    val missing = data.file?.isMissing ?: (LocalFileMarks.current.of(item.id) == FileMark.Missing)
     val playFocus = remember { FocusRequester() }
     val list = rememberLazyListState()
     LaunchedEffect(Unit) {
@@ -143,6 +153,7 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
                     data = data,
                     statusBar = top,
                     playFocus = playFocus,
+                    missing = missing && !item.isSeries,
                     onPlay = when {
                         !item.isSeries -> { startOver -> nav.playWith(item.id, startOver, audioPick, subtitlePick) }
                         seriesPlayId != null -> { _ -> nav.play(seriesPlayId, false) }
@@ -174,7 +185,7 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
                 }
             }
             val chapters = details?.chapters.orEmpty()
-            if (!item.isSeries && chapters.size > 1) {
+            if (!item.isSeries && !missing && chapters.size > 1) {
                 item(key = "scenes") {
                     Box(Modifier.padding(bottom = 16.dp)) {
                         MediaRow(stringResource(R.string.scenes)) {
@@ -221,6 +232,7 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
                                         film.year?.toString(),
                                         { if (film.id == item.id) nav.collection(collection.id) else nav.details(film.id) },
                                         badge = if (film.id == item.id) stringResource(R.string.collection_kicker) else null,
+                                        itemId = film.id,
                                     )
                                 }
                             }
@@ -281,6 +293,8 @@ private fun SeasonEpisodes(
     onSeasonChanged: () -> Unit,
 ) {
     val seriesId = series.id
+    val marks = LocalFileMarks.current
+    val context = LocalContext.current
     val dimens = LocalDimens.current
     val canDownload = rememberCanDownload(app)
     val load = rememberLoad("season-$seriesId-$season", resumeTick) { app.api.season(seriesId, season) }
@@ -290,18 +304,22 @@ private fun SeasonEpisodes(
             Load.Loading -> Box(Modifier.fillMaxWidth().height(120.dp)) { Loading() }
             is Load.Failed -> Text(stringResource(errorMessage(s.error)), color = Tokens.Error)
             is Load.Ok -> {
+                val present = s.value.episodes.filter { marks.of(it.id) != FileMark.Missing }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SeasonWatchedButton(app, series, season, seasonDone, onSeasonChanged)
-                    if (canDownload && s.value.episodes.isNotEmpty()) SeasonDownloadButton(app, series, season, s.value.episodes)
+                    if (canDownload && present.isNotEmpty()) SeasonDownloadButton(app, series, season, present)
                 }
                 s.value.episodes.forEach { episode ->
+                    val missing = marks.of(episode.id) == FileMark.Missing
                     EpisodeRow(
                         app,
                         episode,
-                        trailing = if (!canDownload) null else {
+                        trailing = if (!canDownload || missing) null else {
                             { EpisodeDownloadIcon(app, episode.id, nav.downloads) { episodeDownload(app, series, season, episode) } }
                         },
-                    ) { nav.play(episode.id, false) }
+                    ) {
+                        if (missing) Toast.makeText(context, R.string.file_play_unavailable, Toast.LENGTH_LONG).show() else nav.play(episode.id, false)
+                    }
                 }
             }
         }
@@ -340,6 +358,7 @@ private fun EpisodeRow(app: LisekApp, episode: Episode, trailing: (@Composable (
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            LocalFileMarks.current.of(episode.id)?.let { FileChip(it, Modifier.padding(vertical = 4.dp)) }
             episode.runtimeMinutes?.let {
                 Text(stringResource(R.string.runtime_min, it.toInt()), style = MaterialTheme.typography.bodySmall, color = Tokens.TextSubtle)
             }
@@ -352,7 +371,7 @@ private fun EpisodeRow(app: LisekApp, episode: Episode, trailing: (@Composable (
 }
 
 /** "1:02:03" / "4:05" for a scene's start. */
-private fun clock(seconds: Double): String {
+internal fun clock(seconds: Double): String {
     val s = seconds.toLong().coerceAtLeast(0)
     val h = s / 3600
     val m = (s % 3600) / 60

@@ -31,6 +31,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.Capabilities
 import com.lisekmovie.android.data.NextEpisode
@@ -679,6 +680,12 @@ class PlayerActivity : ComponentActivity() {
                 heartbeatSeconds = when (ack.nextReportSeconds) {
                     0 -> DEFAULT_HEARTBEAT
                     else -> ack.nextReportSeconds.coerceIn(5, 60)
+                }
+            }.onFailure { error ->
+                // The server ended this session (it restarted, or the item was removed). Ask for
+                // a new one; when the item is gone, that answer closes the player.
+                if (event == "heartbeat" && (error as? ApiException)?.status == 404) {
+                    lifecycleScope.launch { if (session?.sessionId == s.sessionId) beginReconnect() }
                 }
             }
             onDone?.let { lifecycleScope.launch { it() } }

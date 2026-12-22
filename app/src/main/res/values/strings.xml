@@ -493,4 +493,13 @@
     <string name="code_expired">The code expired. Try again.</string>
     <string name="code_unsupported">This server does not support signing in with a code. Update the server or use the password.</string>
     <string name="player_decoder_failed">This device could not decode the video. Try a lower quality or a different audio track.</string>
+    <!-- File state: missing or replaced -->
+    <string name="file_missing">Unavailable</string>
+    <string name="file_reuploaded">Re-uploaded</string>
+    <string name="file_play_unavailable">File unavailable, cannot be played</string>
+    <string name="file_missing_note">The server cannot find the file on disk. Playback comes back on its own once the file returns.</string>
+    <string name="file_resolution">Resolution</string>
+    <string name="file_size">Size</string>
+    <string name="file_codec">Codec</string>
+    <string name="file_length">Length</string>
 </resources>

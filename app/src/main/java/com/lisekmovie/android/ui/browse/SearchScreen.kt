@@ -134,7 +134,7 @@ fun SearchScreen(app: LisekApp, nav: Nav, initialQuery: String = "") {
                     item(key = "row-$title") {
                         MediaRow(stringResource(title)) {
                             items(list, key = { it.id }) { item ->
-                                PosterCard(app.api.absolute(item.posterUrl), item.title, item.year?.toString(), { nav.details(item.id) })
+                                PosterCard(app.api.absolute(item.posterUrl), item.title, item.year?.toString(), { nav.details(item.id) }, itemId = item.id)
                             }
                         }
                     }
@@ -149,6 +149,7 @@ fun SearchScreen(app: LisekApp, nav: Nav, initialQuery: String = "") {
                                     caption = ep.seriesTitle + " · " + stringResource(R.string.episode_short, ep.season, ep.episode),
                                     progress = null,
                                     onClick = { nav.details(ep.id) },
+                                    itemId = ep.id,
                                 )
                             }
                         }

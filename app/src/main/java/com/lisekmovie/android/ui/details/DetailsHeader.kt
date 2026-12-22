@@ -1,6 +1,7 @@
 package com.lisekmovie.android.ui.details
 
 import android.text.format.DateFormat
+import android.text.format.Formatter
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,9 +50,13 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.data.FileDifference
+import com.lisekmovie.android.data.FileMark
+import com.lisekmovie.android.data.FileStatus
 import com.lisekmovie.android.data.FlagsRequest
 import com.lisekmovie.android.data.MediaItem
 import com.lisekmovie.android.data.WatchState
+import com.lisekmovie.android.ui.components.FileChip
 import com.lisekmovie.android.ui.components.IconAction
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.ProgressLine
@@ -61,8 +66,10 @@ import com.lisekmovie.android.ui.theme.Tokens
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Top of the details page: backdrop band with the logo, poster, title, facts, actions
@@ -76,6 +83,8 @@ internal fun DetailsHeader(
     data: DetailsData,
     statusBar: Dp,
     playFocus: FocusRequester,
+    /** The film's file is not on the server: Play is off and says why. */
+    missing: Boolean,
     onPlay: ((startOver: Boolean) -> Unit)?,
     onDownloads: () -> Unit,
     picker: (@Composable (Modifier) -> Unit)?,
@@ -154,13 +163,14 @@ internal fun DetailsHeader(
                     if (runtime != null) Chip(runtimeText(runtime))
                     item.certification?.takeIf { it.isNotBlank() }?.let { Chip(it, gold = true) }
                     details?.rating?.takeIf { it > 0 }?.let { Chip("★ " + String.format(Locale.US, "%.1f", it)) }
-                    if (runtime != null) {
+                    if (runtime != null && !missing) {
                         val watched = if (resumable) state?.positionSeconds?.toLong() ?: 0L else 0L
                         Chip(endsAt(runtime * 60 - watched))
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                DetailsActions(app, item, state, resumable, details?.runtimeMinutes, playFocus, onPlay, onDownloads)
+                DetailsActions(app, item, state, resumable, details?.runtimeMinutes, playFocus, missing, onPlay, onDownloads)
+                FileNote(data.file, missing, side)
                 if (resumable) {
                     Spacer(Modifier.height(10.dp))
                     ProgressLine(state.progress, Modifier.widthIn(max = 280.dp))
@@ -229,6 +239,7 @@ private fun DetailsActions(
     resumable: Boolean,
     runtimeMinutes: Long?,
     playFocus: FocusRequester,
+    missing: Boolean,
     onPlay: ((startOver: Boolean) -> Unit)?,
     onDownloads: () -> Unit,
 ) {
@@ -243,7 +254,11 @@ private fun DetailsActions(
 
     Column(horizontalAlignment = if (isTv) Alignment.Start else Alignment.CenterHorizontally) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onPlay != null) {
+            if (missing) {
+                val why = stringResource(R.string.file_play_unavailable)
+                val context = LocalContext.current
+                PlayRound(why, { Toast.makeText(context, why, Toast.LENGTH_LONG).show() }, named(why).focusRequester(playFocus), enabled = false)
+            } else if (onPlay != null) {
                 val play = stringResource(if (resumable) R.string.resume else R.string.play)
                 PlayRound(play, { onPlay(false) }, named(play).focusRequester(playFocus))
                 if (resumable) {
@@ -279,7 +294,7 @@ private fun DetailsActions(
                 size = 48.dp,
                 on = favorite,
             )
-            if (!item.isSeries && rememberCanDownload(app)) {
+            if (!item.isSeries && !missing && rememberCanDownload(app)) {
                 EpisodeDownloadIcon(app, item.id, onDownloads) { filmDownload(app, item, runtimeMinutes, state?.positionSeconds) }
             }
         }
@@ -295,17 +310,56 @@ private fun DetailsActions(
     }
 }
 
+/** Why the film cannot be played, or what changed in its new file (web `FileStatusBar`). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FileNote(file: FileStatus?, missing: Boolean, side: Alignment.Horizontal) {
+    val mark = if (missing) FileMark.Missing else if (file?.reuploadedAt != null) FileMark.Reuploaded else return
+    val facts = if (missing) listOf(stringResource(R.string.file_missing_note)) else reuploadFacts(file)
+    Spacer(Modifier.height(12.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp, side),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        FileChip(mark)
+        facts.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = Tokens.TextBody) }
+    }
+}
+
+/** The day the file was replaced, then "Resolution: 720p → 1080p" for each fact that changed. */
+@Composable
+private fun reuploadFacts(file: FileStatus?): List<String> {
+    val context = LocalContext.current
+    val day = file?.reuploadedAt?.let(::parseUtc)?.let { DateFormat.getDateFormat(context).format(it) }
+    val changes = file?.change?.differences.orEmpty().map { change ->
+        val (label, before, after) = when (change) {
+            is FileDifference.Height -> Triple(R.string.file_resolution, "${change.before}p", "${change.after}p")
+            is FileDifference.Size -> Triple(R.string.file_size, Formatter.formatShortFileSize(context, change.before), Formatter.formatShortFileSize(context, change.after))
+            is FileDifference.Codec -> Triple(R.string.file_codec, change.before, change.after)
+            is FileDifference.Duration -> Triple(R.string.file_length, clock(change.before), clock(change.after))
+        }
+        "${stringResource(label)}: $before → $after"
+    }
+    return listOfNotNull(day) + changes
+}
+
+/** "2026-12-21T09:00:00Z" as the server writes it; null for anything else. */
+private fun parseUtc(text: String): Date? = runCatching {
+    SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.parse(text)
+}.getOrNull()
+
 /** The round gold Play button. */
 @Composable
-private fun PlayRound(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun PlayRound(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier
             .size(if (LocalDimens.current.isTv) 58.dp else 48.dp)
             .focusCard(onClick, shape = CircleShape, focusScale = 1.1f, ring = Color.White)
-            .background(Tokens.Gold),
+            .background(if (enabled) Tokens.Gold else Tokens.White10),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(R.drawable.ic_play), contentDescription = label, tint = Tokens.OnGold, modifier = Modifier.size(28.dp))
+        Icon(painterResource(R.drawable.ic_play), contentDescription = label, tint = if (enabled) Tokens.OnGold else Tokens.TextSubtle, modifier = Modifier.size(28.dp))
     }
 }
 

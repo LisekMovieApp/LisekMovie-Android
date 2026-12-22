@@ -32,6 +32,7 @@ import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.Audiobook
 import com.lisekmovie.android.data.Ebook
+import com.lisekmovie.android.data.FileMark
 import com.lisekmovie.android.data.HomeFeed
 import com.lisekmovie.android.data.Library
 import com.lisekmovie.android.data.MediaItem
@@ -43,6 +44,7 @@ import com.lisekmovie.android.ui.books.EbookCard
 import com.lisekmovie.android.ui.components.ErrorState
 import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.Loading
+import com.lisekmovie.android.ui.components.LocalFileMarks
 import com.lisekmovie.android.ui.components.MediaRow
 import com.lisekmovie.android.ui.components.NavKey
 import com.lisekmovie.android.ui.components.Top10Card
@@ -135,6 +137,7 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
 
 @Composable
 private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
+    val marks = LocalFileMarks.current
     val dimens = LocalDimens.current
     val listState = rememberLazyListState()
     val heroFocus = remember { FocusRequester() }
@@ -175,7 +178,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                             playFocus = heroFocus,
                             infoFocus = infoFocus,
                             statusBar = top,
-                            onPlay = { if (it.isSeries) nav.details(it.id) else nav.play(it.id, false) },
+                            onPlay = { if (it.isSeries || marks.of(it.id) == FileMark.Missing) nav.details(it.id) else nav.play(it.id, false) },
                             onInfo = {
                                 returnToInfo.value = dimens.isTv
                                 nav.details(it.id)
@@ -201,7 +204,8 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                                 title = entry.title,
                                 caption = caption,
                                 progress = entry.progress,
-                                onClick = { nav.play(entry.id, false) },
+                                onClick = { if (marks.of(entry.id) == FileMark.Missing) nav.details(entry.id) else nav.play(entry.id, false) },
+                                itemId = entry.id,
                             )
                         }
                     }
@@ -231,7 +235,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                     MediaRow(stringResource(title)) {
                         if (title == R.string.row_top10) {
                             itemsIndexed(rowItems, key = { _, it -> it.id }) { index, item ->
-                                Top10Card(index + 1, app.api.absolute(item.posterUrl), item.title) { open(item) }
+                                Top10Card(index + 1, app.api.absolute(item.posterUrl), item.title, item.id) { open(item) }
                             }
                         } else items(rowItems, key = { it.id }) { item ->
                             LandscapeCard(
@@ -241,6 +245,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                                 progress = null,
                                 badge = badgeLabel(item.badge),
                                 onClick = { open(item) },
+                                itemId = item.id,
                             )
                         }
                     }

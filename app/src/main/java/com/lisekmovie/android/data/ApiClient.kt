@@ -424,6 +424,15 @@ class ApiClient(
 
     suspend fun mediaItem(id: String): MediaItem = get("api/media/${seg(id)}")
     suspend fun itemDetails(id: String): ItemDetails = get("api/media/${seg(id)}/details")
+
+    /** Whether the file is missing or was replaced; null on servers without the feature. */
+    suspend fun fileStatus(id: String): FileStatus? =
+        if (FileStatus.FEATURE in features()) get<FileStatus>("api/media/${seg(id)}/file-status") else null
+
+    /** The file marks of every card. Ask at most every five minutes. */
+    suspend fun fileFlags(): FileFlags =
+        if (FileStatus.FEATURE in features()) get("api/media/file-flags") else FileFlags()
+
     suspend fun itemState(id: String): ItemFlags = get("api/media/${seg(id)}/state")
     suspend fun seasonCards(seriesId: String): List<SeasonCard> =
         gone(SeasonCardsResponse()) { get("api/media/${seg(seriesId)}/season-cards") }.items

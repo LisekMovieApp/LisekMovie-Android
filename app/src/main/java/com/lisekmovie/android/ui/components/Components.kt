@@ -174,6 +174,7 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     width: Dp? = LocalDimens.current.posterWidth,
     badge: String? = null,
+    itemId: String? = null,
 ) {
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         Box(
@@ -190,6 +191,7 @@ fun PosterCard(
                 modifier = Modifier.fillMaxSize(),
             )
             if (badge != null) Badge(badge, Modifier.align(Alignment.TopStart).padding(6.dp))
+            LocalFileMarks.current.of(itemId)?.let { FileChip(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
         }
         Text(
             title,
@@ -221,6 +223,7 @@ fun LandscapeCard(
     modifier: Modifier = Modifier,
     width: Dp? = LocalDimens.current.landscapeWidth,
     badge: String? = null,
+    itemId: String? = null,
 ) {
     Box(
         (if (width != null) modifier.width(width) else modifier.fillMaxWidth())
@@ -244,6 +247,7 @@ fun LandscapeCard(
             if (caption != null) Text(caption, style = MaterialTheme.typography.bodySmall, color = Tokens.TextBody, maxLines = 1)
         }
         if (badge != null) Badge(badge, Modifier.align(Alignment.TopStart).padding(6.dp))
+        LocalFileMarks.current.of(itemId)?.let { FileChip(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
         if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -284,7 +288,7 @@ fun Badge(text: String, modifier: Modifier = Modifier) {
 
 /** Top 10 card: poster with the gold outlined numeral overlapping on the left. */
 @Composable
-fun Top10Card(rank: Int, imageUrl: String?, title: String, onClick: () -> Unit) {
+fun Top10Card(rank: Int, imageUrl: String?, title: String, itemId: String? = null, onClick: () -> Unit) {
     val poster = LocalDimens.current.posterWidth
     Box(Modifier.width(poster + 44.dp)) {
         Text(
@@ -306,6 +310,7 @@ fun Top10Card(rank: Int, imageUrl: String?, title: String, onClick: () -> Unit) 
                 .background(Tokens.Surface),
         ) {
             AsyncImage(model = imageUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            LocalFileMarks.current.of(itemId)?.let { FileChip(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
         }
     }
 }

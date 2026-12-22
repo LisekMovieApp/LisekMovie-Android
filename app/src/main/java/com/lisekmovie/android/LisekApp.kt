@@ -16,6 +16,7 @@ import com.lisekmovie.android.audio.BookPlayer
 import com.lisekmovie.android.data.AppSettings
 import com.lisekmovie.android.update.Updater
 import com.lisekmovie.android.tv.TvHome
+import com.lisekmovie.android.data.FileMarks
 import com.lisekmovie.android.data.Fingerprints
 import com.lisekmovie.android.data.PinningTrust
 import okhttp3.HttpUrl
@@ -221,6 +222,31 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         serversState.value = sortedServers()
     }
 
+    // ---- file marks ("Unavailable", "Re-uploaded") -----------------------------------------
+
+    private val marksState = MutableStateFlow(FileMarks())
+
+    /** Marks of the items whose file is missing or was replaced, for the cards. */
+    val fileMarks: StateFlow<FileMarks> get() = marksState
+
+    /** The server the marks were asked from, and when (`elapsedRealtime`). */
+    private var marksAsked: Pair<String, Long>? = null
+
+    /** Loads the file marks when the ones here are older than five minutes. */
+    fun refreshFileMarks() {
+        val server = sessionState.value?.server?.id ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = marksAsked
+        if (last != null && last.first == server && now - last.second < MARKS_AGE_MS) return
+        if (last?.first != server) marksState.value = FileMarks()
+        marksAsked = server to now
+        appScope.launch {
+            runCatching { api.fileFlags() }.onSuccess {
+                if (sessionState.value?.server?.id == server) marksState.value = FileMarks(it)
+            }
+        }
+    }
+
     // ---- accepted certificates (data/Tls.kt) ----------------------------------------------
 
     /** Certificates accepted on the add-server page and not saved yet, by `host:port`. */
@@ -294,4 +320,8 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
             }
             .crossfade(true)
             .build()
+
+    private companion object {
+        const val MARKS_AGE_MS = 5 * 60_000L
+    }
 }

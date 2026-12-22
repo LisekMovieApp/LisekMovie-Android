@@ -320,6 +320,7 @@ fun LibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
                     },
                     modifier = if (item.id == opened) Modifier.focusRequester(openedFocus) else Modifier,
                     width = null, // fills the grid cell
+                    itemId = item.id,
                 )
             }
             if (state.loading) {
@@ -364,6 +365,7 @@ private fun LibraryRows(app: LisekApp, rows: Map<LibraryRow, List<MediaItem>>, n
                     caption = item.year?.toString(),
                     progress = null,
                     onClick = { if (item.isCollection) nav.collection(item.id) else nav.details(item.id) },
+                    itemId = item.id,
                 )
             }
         }
