@@ -20,6 +20,8 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.text.Cue
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -133,7 +135,7 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
     private var noticeJob: Job? = null
 
     /** Playback statistics: off, the one-line bar or the full panel, and what they show. */
-    var statsLevel by mutableStateOf(StatsLevel.Off)
+    var statsLevel by mutableStateOf(lastStatsLevel)
         private set
     var stats by mutableStateOf<PlaybackStats?>(null)
     var onStats: () -> PlaybackStats? = { null }
@@ -156,8 +158,11 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
         if (statsLevel != StatsLevel.Off) open(null)
     }
 
+    fun hideStats() = showStats(StatsLevel.Off)
+
     private fun showStats(level: StatsLevel) {
         statsLevel = level
+        lastStatsLevel = level
         if (level == StatsLevel.Off) stats = null
     }
 
@@ -172,6 +177,11 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = refresh()
         override fun onTracksChanged(tracks: Tracks) = refreshTracks(tracks)
+        override fun onCues(cueGroup: CueGroup) {
+            // Some subtitles (ASS) say where they stand; the view's own bottom margin does not move those.
+            placedCues = cueGroup.cues.any { it.line != Cue.DIMEN_UNSET && it.lineType == Cue.LINE_TYPE_FRACTION && it.line > 0.5f }
+            placeSubtitles()
+        }
     }
 
     init {
@@ -360,9 +370,32 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
         }
     }
 
-    /** Subtitles move up while the controls are shown. */
+    private var subtitlesUp = false
+    private var placedCues = false
+
+    /** Subtitles move up, clear of the bar, while the controls are shown. */
     fun liftSubtitles(up: Boolean) {
-        playerView.subtitleView?.setBottomPaddingFraction(if (up) 0.27f else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION)
+        subtitlesUp = up
+        placeSubtitles()
+    }
+
+    private fun placeSubtitles() {
+        val view = playerView.subtitleView ?: return
+        val normal = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
+        if (!subtitlesUp || view.height == 0) {
+            view.setBottomPaddingFraction(normal)
+            view.translationY = 0f
+            return
+        }
+        val metrics = activity.resources.displayMetrics
+        val bar = (if (isTv) TV_BAR_DP else BAR_DP) * metrics.density * activity.resources.configuration.fontScale.coerceAtLeast(1f)
+        // The picture can end above the edge of the screen (a wide film, a phone held upright).
+        val at = IntArray(2).also(view::getLocationInWindow)
+        val screen = IntArray(2).also(playerView::getLocationInWindow)
+        val below = (screen[1] + playerView.height) - (at[1] - view.translationY + view.height)
+        val lift = liftFraction(bar - below, view.height.toFloat())
+        view.setBottomPaddingFraction(maxOf(normal, lift))
+        view.translationY = if (placedCues) -(lift - PLACED_MARGIN).coerceAtLeast(0f) * view.height else 0f
     }
 
     // ---- remote and keyboard ---------------------------------------------------------
@@ -439,6 +472,20 @@ internal fun seekStep(repeat: Int): Int = when {
 internal fun clampSeek(to: Long, duration: Long): Long =
     if (duration > 0) to.coerceIn(0L, (duration - 500).coerceAtLeast(0)) else to.coerceAtLeast(0)
 
+/** The part of a picture [height] high that the controls cover from below. */
+internal fun liftFraction(covered: Float, height: Float): Float =
+    if (height <= 0f) 0f else (covered / height).coerceIn(0f, 0.7f)
+
+/** Height of the bar at the bottom with a little space above it. */
+private const val BAR_DP = 112f
+private const val TV_BAR_DP = 126f
+
+/** Subtitles with their own place usually stand this far above the bottom. */
+private const val PLACED_MARGIN = 0.05f
+
+/** Kept until the app closes, so the next film opens with the same statistics. */
+private var lastStatsLevel = StatsLevel.Off
+
 /** "12:05", "1:02:03". */
 internal fun playerTime(ms: Long): String {
     val total = (ms / 1000).coerceAtLeast(0)
@@ -455,7 +502,7 @@ internal fun trackName(context: Context, language: String?, title: String?, forc
     val name = languageName(context, language)
     // A title such as "pol (forced)" only repeats what the language and the mark say.
     val own = title?.let { if (forced) it.replace(FORCED, "").trim() else it }
-        ?.takeIf { it.isNotBlank() && !it.equals(language, ignoreCase = true) && !languageName(context, it).equals(name, ignoreCase = true) }
+        ?.takeIf { it.isNotBlank() && !repeatsLanguage(it, language, context.resources.configuration.locales[0]) }
     return listOfNotNull(
         name ?: if (own == null) context.getString(R.string.player_unknown_language) else null,
         own,

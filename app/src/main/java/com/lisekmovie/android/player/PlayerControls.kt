@@ -141,18 +141,20 @@ internal fun PlayerControls(ui: PlayerUi, onBack: () -> Unit) {
     }
     LaunchedEffect(shown) { ui.liftSubtitles(shown) }
 
-    // Back: the panel first, then (with a remote) the controls, then the player.
-    BackHandler(enabled = menu != null || ui.nextCard != null || (ui.isTv && ui.visible && ui.playing)) {
+    // Back: the panel first, then the full statistics, then (with a remote) the controls, then the player.
+    val fullStats = ui.statsLevel == StatsLevel.Full
+    BackHandler(enabled = menu != null || ui.nextCard != null || fullStats || (ui.isTv && ui.visible && ui.playing)) {
         when {
             menu != null -> ui.open(null)
             ui.nextCard != null -> ui.onNextDismiss()
+            fullStats -> ui.hideStats()
             else -> ui.hide()
         }
     }
 
     Box(Modifier.fillMaxSize()) {
         TouchSurface(ui)
-        if (ui.buffering && ui.pending == null) Buffering()
+        if (ui.buffering && ui.pending == null && ui.reconnecting == null) Buffering()
         JumpHint(ui)
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) { Controls(ui, onBack) }
         AnimatedVisibility(menu != null && shown, enter = fadeIn(), exit = fadeOut()) {
@@ -190,7 +192,9 @@ private fun Reconnecting(title: String, attempt: String) {
  */
 @Composable
 private fun TopMessages(ui: PlayerUi, shown: Boolean, modifier: Modifier) {
-    val stats = ui.stats?.takeIf { ui.statsLevel == StatsLevel.Bar && ui.menu == null }
+    // On a phone the full panel would lie over the buttons: while those show, its summary stands in.
+    val bar = ui.statsLevel == StatsLevel.Bar || (ui.statsLevel == StatsLevel.Full && shown && !ui.isTv)
+    val stats = ui.stats?.takeIf { bar && ui.menu == null }
     if (stats == null && ui.notice == null) return
     Column(
         modifier
@@ -218,13 +222,14 @@ private fun Notice(text: String) {
 }
 
 /**
- * The full statistics. A phone keeps them on the left, clear of the title and the
- * timeline while those show; a TV on the right, larger. Hidden under an open panel.
+ * The full statistics: on a phone on the left, once the controls are hidden; on a TV
+ * across the top, under the title while that shows. Hidden under an open panel.
  */
 @Composable
 private fun Stats(ui: PlayerUi, shown: Boolean) {
     val stats = ui.stats ?: return
     if (ui.statsLevel != StatsLevel.Full || ui.menu != null || ui.reconnecting != null) return
+    if (shown && !ui.isTv) return
     Box(
         Modifier
             .fillMaxSize()
@@ -232,12 +237,12 @@ private fun Stats(ui: PlayerUi, shown: Boolean) {
             .padding(
                 start = if (ui.isTv) 48.dp else 24.dp,
                 end = if (ui.isTv) 48.dp else 24.dp,
-                top = if (shown) (if (ui.isTv) 100.dp else 80.dp) else (if (ui.isTv) 27.dp else 12.dp),
-                bottom = if (shown) (if (ui.isTv) 150.dp else 120.dp) else (if (ui.isTv) 27.dp else 12.dp),
+                top = if (shown) 92.dp else if (ui.isTv) 27.dp else 12.dp,
+                bottom = if (ui.isTv) 27.dp else 12.dp,
             ),
-        contentAlignment = if (ui.isTv) Alignment.TopEnd else Alignment.TopStart,
+        contentAlignment = Alignment.TopStart,
     ) {
-        StatsPanel(stats, ui.isTv, Modifier.widthIn(max = if (ui.isTv) 640.dp else 400.dp))
+        if (ui.isTv) TvStatsPanel(stats, Modifier.fillMaxWidth()) else StatsPanel(stats, Modifier.widthIn(max = 400.dp))
     }
 }
 
@@ -255,7 +260,8 @@ private fun TouchSurface(ui: PlayerUi) {
                     return@detectTapGestures
                 }
                 lastTap = now to side
-                if (ui.visible && ui.playing) ui.hide() else ui.show()
+                // Paused with the full statistics on: a tap clears the way for them.
+                if (ui.visible && (ui.playing || ui.statsLevel == StatsLevel.Full)) ui.hide() else ui.show()
             }
         },
     )

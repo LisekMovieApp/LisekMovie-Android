@@ -40,7 +40,6 @@ enum class Quality(val id: String, val maxHeight: Int?, val maxBitrateKbps: Int?
     }
 }
 
-/** "Polski · AC3 · 6 kan." for the audio list. */
 /** "Polski", from an ISO code; null for none or "und". */
 fun languageName(context: Context, code: String?): String? = code?.takeIf { it.isNotBlank() && it != "und" }?.let {
     // The app's language, not the phone's: Android puts the default locale back at will.
@@ -49,12 +48,34 @@ fun languageName(context: Context, code: String?): String? = code?.takeIf { it.i
         ?.replaceFirstChar { c -> c.titlecase(locale) } ?: it
 }
 
+/**
+ * Whether a track's [title] only names its [language] again, in any of the usual ways:
+ * "Polish", "pol", "pol - polski". [locale] is the app's language.
+ */
+internal fun repeatsLanguage(title: String, language: String?, locale: Locale): Boolean {
+    val code = language?.takeIf { it.isNotBlank() && it != "und" } ?: return title.equals(language, ignoreCase = true)
+    val tag = Locale.forLanguageTag(code)
+    val iso3 = runCatching { tag.isO3Language }.getOrNull().orEmpty()
+    // "pol" and "pl" are one language: take the short code too.
+    val short = Locale.getISOLanguages().firstOrNull { it == tag.language || Locale.forLanguageTag(it).isO3Language == iso3 }
+    val own = short?.let(Locale::forLanguageTag) ?: tag
+    val names = listOf(
+        code, tag.language, iso3, short.orEmpty(),
+        own.getDisplayLanguage(locale), own.getDisplayLanguage(Locale.ENGLISH), own.getDisplayLanguage(own),
+    ).flatMap(::words).toSet()
+    val said = words(title)
+    return said.isNotEmpty() && names.containsAll(said)
+}
+
+private fun words(text: String) = text.lowercase(Locale.ROOT).split(Regex("[^\\p{L}]+")).filter { it.isNotEmpty() }
+
 /** "Polski · SRT · Wymuszone", like the web `subtitleOptionLabel`. */
 fun SubtitleTrack.label(context: Context): String {
+    val title = title?.takeIf { it.isNotBlank() && !repeatsLanguage(it, language, context.resources.configuration.locales[0]) }
     val language = languageName(context, language)
     return listOfNotNull(
-        title?.takeIf { it.isNotBlank() } ?: language ?: id,
-        language?.takeIf { title?.isNotBlank() == true && !title.contains(it, ignoreCase = true) },
+        title ?: language ?: id,
+        language?.takeIf { title != null && !title.contains(it, ignoreCase = true) },
         codec?.uppercase(Locale.ROOT),
         if (forced) context.getString(R.string.forced_track) else null,
         if (isDefault) context.getString(R.string.default_track) else null,
@@ -62,10 +83,11 @@ fun SubtitleTrack.label(context: Context): String {
 }
 
 fun AudioTrack.label(context: Context): String {
+    val title = title?.takeIf { it.isNotBlank() && !repeatsLanguage(it, language, context.resources.configuration.locales[0]) }
     val language = languageName(context, language)
     val parts = listOfNotNull(
-        title?.takeIf { it.isNotBlank() } ?: language ?: "#$index",
-        language?.takeIf { title?.isNotBlank() == true && !title.contains(it, ignoreCase = true) },
+        title ?: language ?: "#$index",
+        language?.takeIf { title != null && !title.contains(it, ignoreCase = true) },
         codec?.uppercase(Locale.ROOT),
         channels?.let { context.getString(R.string.channels, it) },
         if (isDefault) context.getString(R.string.default_track) else null,

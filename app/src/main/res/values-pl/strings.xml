@@ -439,12 +439,12 @@
     <string name="player_reconnected">Połączenie wróciło, oglądasz dalej.</string>
     <string name="player_quality_lowered">Wolne połączenie: obniżono jakość do %1$s. Zmienisz ją w ustawieniach odtwarzacza.</string>
     <string name="stats_title">Statystyki odtwarzania</string>
-    <string name="stats_close">Info: ukryj</string>
+    <string name="stats_close">Wstecz: ukryj</string>
     <string name="stats_direct">Odtwarzanie bezpośrednie</string>
-    <string name="stats_remux">Zmiana kontenera (remux)</string>
+    <string name="stats_remux">Bez konwersji (zmienione tylko opakowanie pliku)</string>
     <string name="stats_transcode">Konwersja na serwerze</string>
     <string name="stats_short_direct">Bezpośrednio</string>
-    <string name="stats_short_remux">Remux</string>
+    <string name="stats_short_remux">Bez konwersji</string>
     <string name="stats_short_transcode">Konwersja</string>
     <string name="stats_short_buffer">bufor %1$s s</string>
     <string name="stats_short_dropped">zgubione %1$s</string>
@@ -456,6 +456,7 @@
     <string name="stats_arriving">Odbierany</string>
     <string name="stats_sdr_from_hdr">SDR (z HDR)</string>
     <string name="stats_bitrate">Bitrate</string>
+    <string name="stats_average">średnio %1$s Mb/s</string>
     <string name="stats_decoder">Dekodowanie</string>
     <string name="stats_hardware">sprzętowe</string>
     <string name="stats_software">programowe (CPU)</string>

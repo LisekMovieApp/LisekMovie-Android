@@ -170,7 +170,7 @@ private fun SettingsBody(ui: PlayerUi, first: FocusRequester) {
                                     maxLines = 1,
                                 )
                                 q.maxBitrateKbps?.let {
-                                    val mbps = if (it % 1000 == 0) (it / 1000).toString() else (it / 1000f).toString()
+                                    val mbps = if (it % 1000 == 0) (it / 1000).toString() else "%.1f".format(it / 1000f)
                                     Text(stringResource(R.string.player_mbps, mbps), color = Tokens.TextMuted, fontSize = 11.sp, maxLines = 1)
                                 }
                             }

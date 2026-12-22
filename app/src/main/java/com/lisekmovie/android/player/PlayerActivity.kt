@@ -25,13 +25,15 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
-import com.lisekmovie.android.remote.VideoScreen
 import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.Capabilities
@@ -41,6 +43,7 @@ import com.lisekmovie.android.data.PlaybackProgress
 import com.lisekmovie.android.data.StartRequest
 import com.lisekmovie.android.data.StartResponse
 import com.lisekmovie.android.data.isTemporary
+import com.lisekmovie.android.remote.VideoScreen
 import com.lisekmovie.android.ui.errorMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -116,16 +119,17 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
     private var lastPosition = 0L
     private var reconnect: Job? = null
 
-    /** Stalls: when recent ones began, the one going on, and when buffering is expected. */
-    private val stalls = ArrayDeque<Long>()
-    private var stallSince: Long? = null
-    private var settledFrom = 0L
+    private val stalls = StallTracker(STALL_WINDOW_MS, SETTLE_MS)
     private var stallWatch: Job? = null
 
     /** For the statistics. */
     private var decoderName: String? = null
     private var bandwidth = 0L
     private val history = StatsHistory()
+
+    /** Stream address and the size of the file behind it, when the server says it. */
+    @Volatile
+    private var streamBytes: Pair<String, Long>? = null
 
     /** Set when watching together. */
     private var together: WatchTogether? = null
@@ -206,7 +210,6 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         heartbeat?.cancel()
         if (itemId == null) stopUnplayed(old.copy(positionSeconds = at ?: 0.0))
         session = null
-        stallSince = null
         stalls.clear()
         player?.stop()
         reconnect = lifecycleScope.launch {
@@ -273,30 +276,25 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
                 if (session != null && p.playbackState == Player.STATE_READY) lastPosition = p.currentPosition.coerceAtLeast(0L)
                 onBuffering(p.playbackState == Player.STATE_BUFFERING)
                 history.add(p.totalBufferedDuration / 1000f, bandwidth.toFloat())
-                val since = stallSince ?: continue
+                val since = stalls.since ?: continue
                 val stalled = android.os.SystemClock.elapsedRealtime() - since
                 if (stalled >= DEAD_STALL_MS) {
                     beginReconnect()
                     continue
                 }
                 val now = android.os.SystemClock.elapsedRealtime()
-                while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
-                if (stalls.size >= STALLS_TO_LOWER || stalled >= LONG_STALL_MS) lowerQuality()
+                if (stalls.recent(now) >= STALLS_TO_LOWER || stalled >= LONG_STALL_MS) lowerQuality()
             }
         }
     }
 
     private fun onBuffering(buffering: Boolean) {
         val p = player ?: return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!buffering || !p.playWhenReady || session == null) {
-            stallSince = null
-            return
+        when {
+            p.playbackState == Player.STATE_READY -> stalls.ready()
+            !buffering || !p.playWhenReady || session == null -> stalls.paused()
+            else -> stalls.buffering(android.os.SystemClock.elapsedRealtime())
         }
-        if (stallSince != null || now - settledFrom < SETTLE_MS) return
-        stallSince = now
-        while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
-        stalls.addLast(now)
     }
 
     /** One step down after stalls, unless the viewer picked the quality here. */
@@ -320,7 +318,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         sourceVideoLoading = true
         lifecycleScope.launch {
             val label = runCatching { app.api.itemDetails(itemId).video?.label }.getOrNull()?.takeIf { it.isNotBlank() }
-            sourceVideo = itemId to label
+            sourceVideo = itemId to label?.let(::spelledCodecs)
             sourceVideoLoading = false
         }
     }
@@ -367,7 +365,12 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         }
         arriving?.let { picture += StatsRow(getString(R.string.stats_arriving), it) }
         val videoBitrate = videoFormat?.bitrate?.takeIf { it > 0 }
-        videoBitrate?.let { picture += StatsRow(getString(R.string.stats_bitrate), "%.1f Mb/s".format(it / 1e6)) }
+        // A file played as it is has no bitrate of its own: its size over its length, sound included.
+        val average = streamBytes?.takeIf { it.first == s.streamUrl }?.second?.let { averageBitrate(it, s.durationSeconds) }
+        when {
+            videoBitrate != null -> picture += StatsRow(getString(R.string.stats_bitrate), "%.1f Mb/s".format(videoBitrate / 1e6))
+            average != null -> picture += StatsRow(getString(R.string.stats_bitrate), getString(R.string.stats_average, "%.1f".format(average / 1e6)))
+        }
         decoderName?.let { name ->
             val kind = decoderKind(name)
             picture += if (kind.hardware) {
@@ -425,7 +428,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             },
         )
         if (bandwidth > 0) {
-            val needed = videoBitrate?.toDouble()
+            val needed = (videoBitrate?.toLong() ?: average)?.toDouble()
             network += StatsRow(
                 getString(R.string.stats_network),
                 "%.1f Mb/s".format(bandwidth / 1e6) + (needed?.let { " " + getString(R.string.stats_needed, "%.0f".format(maxOf(1.0, it / 1e6))) } ?: ""),
@@ -438,7 +441,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             )
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        val recentStalls = stalls.count { now - it <= STALL_WINDOW_MS }
+        val recentStalls = stalls.recent(now)
         network += StatsRow(
             getString(R.string.stats_stalls),
             resources.getQuantityString(R.plurals.stats_stalls_value, recentStalls, recentStalls),
@@ -473,7 +476,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
                 StatsGroup(getString(R.string.stats_group_network), network),
             ),
             summary = summary,
-            history = history.snapshot(stalls, now),
+            history = history.snapshot(stalls.times, now),
         )
     }
 
@@ -562,7 +565,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             .build()
 
         val exo = player ?: ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(app.http)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(app.http).setTransferListener(sizes)))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 /* handleAudioFocus = */ true,
@@ -581,15 +584,30 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             applyPlaybackPrefs(exo, response)
             resetTracks = false
         }
+        lastSession = response
         exo.setMediaItem(item, (response.positionSeconds * 1000).toLong().coerceAtLeast(0))
         exo.prepare()
         exo.playWhenReady = together?.follower?.opening() ?: true
-        lastSession = response
         lastPosition = (response.positionSeconds * 1000).toLong()
-        settledFrom = android.os.SystemClock.elapsedRealtime()
-        stallSince = null
+        stalls.expectBuffering(android.os.SystemClock.elapsedRealtime())
         startHeartbeat()
         watchStalls()
+    }
+
+    /** Reads the file's size from the first answer of a stream played as it is. */
+    private val sizes = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+            val playing = lastSession?.takeIf { !it.hls }?.streamUrl ?: return
+            if (streamBytes?.first == playing || dataSpec.uri.toString() != app.api.absolute(playing)) return
+            val range = source.responseHeaders.entries.firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }?.value?.firstOrNull()
+            totalFromRange(range)?.let { streamBytes = playing to it }
+        }
+
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) = Unit
+
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
     }
 
     private val analytics = object : AnalyticsListener {
@@ -624,8 +642,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
 
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                settledFrom = android.os.SystemClock.elapsedRealtime()
-                stallSince = null
+                stalls.expectBuffering(android.os.SystemClock.elapsedRealtime())
                 lastPosition = new.positionMs
                 report("seek")
                 together?.follower?.moved(new.positionMs / 1000.0)
@@ -801,7 +818,6 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         heartbeat?.cancel()
         report("stop")
         session = null
-        stallSince = null
         stalls.clear()
         player?.stop()
         start(s.itemId, startOver = false, startAt = position)
