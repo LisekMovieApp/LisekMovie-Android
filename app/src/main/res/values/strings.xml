@@ -58,6 +58,9 @@
 
     <string name="servers_title">Your servers</string>
     <string name="servers_empty">Add the address of your LisekMovie server to start.</string>
+    <string name="remote_message">Message from the administrator</string>
+    <string name="remote_warning">Warning from the administrator</string>
+    <string name="remote_ok">OK</string>
     <string name="servers_found_title">Found on your network</string>
     <string name="servers_found_none">Looking for servers… If none shows up, type the address.</string>
     <string name="add_server">Add server</string>

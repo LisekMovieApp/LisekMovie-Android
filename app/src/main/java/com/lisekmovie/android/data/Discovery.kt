@@ -32,7 +32,7 @@ data class Announcement(
             }
             if (answer.product != "lisek-server") continue
             if (serverId != null && answer.serverId != null && serverId != answer.serverId) continue
-            val ownName = clean(answer.serverName).ifEmpty { name }
+            val ownName = PlainText.line(answer.serverName, NAME_CHARS).ifEmpty { name }
             return FoundServer(serverId ?: answer.serverId ?: Addresses.key(address), ownName, address)
         }
         return null
@@ -63,8 +63,8 @@ data class Announcement(
                 }
             if (addresses.isEmpty()) return null
             return Announcement(
-                serverId = clean(txt["id"]).ifEmpty { null },
-                name = clean(txt["name"]).ifEmpty { clean(instance) }.ifEmpty { "LisekMovie" },
+                serverId = PlainText.line(txt["id"], NAME_CHARS).ifEmpty { null },
+                name = PlainText.line(txt["name"], NAME_CHARS).ifEmpty { PlainText.line(instance, NAME_CHARS) }.ifEmpty { "LisekMovie" },
                 addresses = addresses,
             )
         }
@@ -75,12 +75,6 @@ data class Announcement(
             if (ip is Inet6Address && ip.isLinkLocalAddress) return false
             return Addresses.isLocalHost(ip.hostAddress.orEmpty().substringBefore('%'))
         }
-
-        /** A name from the network as one line of plain text, without characters that reorder it. */
-        internal fun clean(text: String?): String = text.orEmpty()
-            .filterNot { it.isISOControl() || it in '\u200b'..'\u200f' || it in '\u202a'..'\u202e' || it in '\u2060'..'\u2069' }
-            .take(NAME_CHARS)
-            .trim()
     }
 }
 

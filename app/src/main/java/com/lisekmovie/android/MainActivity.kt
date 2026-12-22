@@ -84,6 +84,10 @@ class MainActivity : ComponentActivity() {
                 if (AppLanguage.current(this@MainActivity) != builtLanguage) recreate()
             }
         }
+        // "Reload" from the administrator's panel: the pages load their data again.
+        val reloads = (application as LisekApp).remote.reloadRequests
+        val builtAt = reloads.value
+        lifecycleScope.launch { reloads.collect { if (it != builtAt) recreate() } }
     }
     private val app get() = application as LisekApp
 
@@ -289,6 +293,15 @@ class MainActivity : ComponentActivity() {
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }
+        // "Go to the start page" from the administrator's panel.
+        val homeRequests by app.remote.homeRequests.collectAsState()
+        var homeSeen by remember { mutableIntStateOf(homeRequests) }
+        LaunchedEffect(homeRequests) {
+            if (homeRequests != homeSeen) {
+                homeSeen = homeRequests
+                actions.home()
+            }
+        }
         LaunchedEffect(pendingSearch) {
             val query = pendingSearch ?: return@LaunchedEffect
             pendingSearch = null

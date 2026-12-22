@@ -31,6 +31,7 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.remote.VideoScreen
 import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.Capabilities
@@ -63,7 +64,9 @@ internal const val NEXT_UP_SECONDS = 10
  * given to the player.
  */
 @OptIn(UnstableApi::class)
-class PlayerActivity : ComponentActivity() {
+class PlayerActivity : ComponentActivity(), VideoScreen {
+    override val videoPlayer: Player? get() = player
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
     }

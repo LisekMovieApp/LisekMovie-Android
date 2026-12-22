@@ -51,8 +51,8 @@ class DiscoveryTest {
 
     @Test
     fun namesAreOnePlainLine() {
-        assertEquals("Dom<b>x</b>", Announcement.clean(" Dom\n\u202e<b>x</b>\u0007 "))
-        assertEquals(60, Announcement.clean("ą".repeat(500)).length)
+        assertEquals("Dom<b>x</b>", PlainText.line(" Dom\n\u202e<b>x</b>\u0007 ", 60))
+        assertEquals(60, PlainText.line("ą".repeat(500), 60).length)
     }
 
     @Test

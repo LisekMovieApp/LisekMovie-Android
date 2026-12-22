@@ -28,6 +28,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.remote.VideoScreen
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.DownloadStatus
 import com.lisekmovie.android.data.PlaybackPrefs
@@ -42,7 +43,9 @@ import kotlinx.coroutines.launch
  * to the server later (download/Offline.kt).
  */
 @OptIn(UnstableApi::class)
-class OfflinePlayerActivity : ComponentActivity() {
+class OfflinePlayerActivity : ComponentActivity(), VideoScreen {
+    override val videoPlayer: Player? get() = player
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
     }

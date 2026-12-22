@@ -14,6 +14,7 @@ import com.lisekmovie.android.download.Offline
 import com.lisekmovie.android.audio.AudioPlayer
 import com.lisekmovie.android.audio.BookPlayer
 import com.lisekmovie.android.data.AppSettings
+import com.lisekmovie.android.remote.RemoteControl
 import com.lisekmovie.android.update.Updater
 import com.lisekmovie.android.tv.TvHome
 import com.lisekmovie.android.data.FileMarks
@@ -76,6 +77,16 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     private val bookLazy = lazy { BookPlayer(this) }
     val book: BookPlayer by bookLazy
 
+    /** The music that is loaded (playing or paused), or null. */
+    val openMusic: AudioPlayer? get() = if (audioLazy.isInitialized()) audio.takeIf { it.state.value.active } else null
+
+    /** The audiobook that is loaded, or null. */
+    val openBook: BookPlayer? get() = if (bookLazy.isInitialized()) book.takeIf { it.state.value.active } else null
+
+    /** Commands and messages from the administrator's panel. */
+    lateinit var remote: RemoteControl
+        private set
+
     /** Ends the music of the old session (on the main thread, where the player lives). */
     private fun stopAudio() {
         Handler(Looper.getMainLooper()).post {
@@ -137,6 +148,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         updater.start()
         serversState.value = sortedServers()
         offline.start()
+        remote = RemoteControl(this).also { it.start() }
         // Connect to the last used server automatically when it still has a session.
         store.lastServerId?.let { id -> serversState.value.firstOrNull { it.id == id }?.let(::open) }
     }

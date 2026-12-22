@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="reader_highlight" type="id" />
+    <!-- The place the administrator's message opens from, on every screen. -->
+    <item name="remote_notice" type="id" />
 </resources>

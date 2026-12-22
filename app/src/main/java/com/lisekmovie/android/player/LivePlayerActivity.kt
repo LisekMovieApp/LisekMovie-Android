@@ -36,6 +36,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.remote.VideoScreen
 import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.LiveChannel
@@ -54,7 +55,9 @@ import kotlinx.serialization.json.Json
  * Leaving ends the server session, so an unwatched stream stops.
  */
 @OptIn(UnstableApi::class)
-class LivePlayerActivity : ComponentActivity() {
+class LivePlayerActivity : ComponentActivity(), VideoScreen {
+    override val videoPlayer: Player? get() = player
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
     }

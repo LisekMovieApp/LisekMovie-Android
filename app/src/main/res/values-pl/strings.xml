@@ -55,6 +55,9 @@
 
     <string name="servers_title">Twoje serwery</string>
     <string name="servers_empty">Dodaj adres swojego serwera LisekMovie, aby zacząć.</string>
+    <string name="remote_message">Wiadomość od administratora</string>
+    <string name="remote_warning">Ostrzeżenie od administratora</string>
+    <string name="remote_ok">OK</string>
     <string name="servers_found_title">Znalezione w Twojej sieci</string>
     <string name="servers_found_none">Szukam serwerów… Jeśli nic się nie pojawi, wpisz adres.</string>
     <string name="add_server">Dodaj serwer</string>
