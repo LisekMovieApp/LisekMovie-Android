@@ -363,6 +363,7 @@
     <string name="avatar_remove">Remove picture</string>
     <string name="avatar_too_large">The picture is too large (max 10 MB).</string>
     <string name="avatar_invalid">This file is not a supported picture.</string>
+    <string name="games_open">Games in the browser</string>
     <string name="admin_panel">Admin panel</string>
     <string name="ebooks_annotations">Bookmarks and notes</string>
     <string name="ebooks_add_bookmark">Add bookmark</string>

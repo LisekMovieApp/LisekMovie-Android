@@ -72,7 +72,12 @@ internal fun AccountHeader(app: LisekApp, session: Session) {
     val isTv = LocalDimens.current.isTv
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(session.server.id) { runCatching { app.refreshAccount() } }
+    var games by remember { mutableStateOf(false) }
+    LaunchedEffect(session.server.id) {
+        runCatching { app.refreshAccount() }
+        // Games are older than `image_variants` and have no feature of their own.
+        games = runCatching { "image_variants" in app.api.features() }.getOrDefault(false)
+    }
 
     fun change(picture: suspend () -> ByteArray?) {
         if (busy) return
@@ -113,6 +118,13 @@ internal fun AccountHeader(app: LisekApp, session: Session) {
                     )
                     if (account?.avatarUrl != null) {
                         LisekButton(stringResource(R.string.avatar_remove), onClick = { change { null } }, primary = false, enabled = !busy)
+                    }
+                    if (games) {
+                        LisekButton(
+                            stringResource(R.string.games_open),
+                            onClick = { context.openUrl(ApiClient.join(session.baseUrl, "games").toString()) },
+                            primary = false,
+                        )
                     }
                     if (account?.isAdmin == true) {
                         LisekButton(

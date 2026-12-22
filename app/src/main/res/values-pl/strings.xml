@@ -360,6 +360,7 @@
     <string name="avatar_remove">Usuń zdjęcie</string>
     <string name="avatar_too_large">Obraz jest za duży (maks. 10 MB).</string>
     <string name="avatar_invalid">Ten plik nie jest obsługiwanym obrazem.</string>
+    <string name="games_open">Gry w przeglądarce</string>
     <string name="admin_panel">Panel admina</string>
     <string name="ebooks_annotations">Zakładki i notatki</string>
     <string name="ebooks_add_bookmark">Dodaj zakładkę</string>
