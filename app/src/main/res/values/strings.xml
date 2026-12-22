@@ -58,6 +58,8 @@
 
     <string name="servers_title">Your servers</string>
     <string name="servers_empty">Add the address of your LisekMovie server to start.</string>
+    <string name="servers_found_title">Found on your network</string>
+    <string name="servers_found_none">Looking for servers… If none shows up, type the address.</string>
     <string name="add_server">Add server</string>
     <string name="edit_server">Edit server</string>
     <string name="delete_server">Delete server</string>
@@ -153,6 +155,8 @@
 
     <string name="back">Back</string>
     <string name="settings_title">Settings</string>
+    <string name="settings_network">Local network</string>
+    <string name="settings_find_servers">Look for servers on the local network</string>
     <string name="settings_updates">Updates</string>
     <string name="settings_check_updates">Check for updates at start</string>
     <string name="settings_auto_update">Download updates automatically</string>

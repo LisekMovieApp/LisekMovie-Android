@@ -117,6 +117,10 @@ class ApiClient(
     suspend fun health(baseUrl: HttpUrl): Health =
         call(Request.Builder().url(join(baseUrl, "api/health")).build(), serializer(), authed = false)
 
+    /** `GET /api/client/hello` on [baseUrl]: which server is this? Older servers answer 404. */
+    suspend fun hello(baseUrl: HttpUrl): ClientHello =
+        call(Request.Builder().url(join(baseUrl, "api/client/hello")).build(), serializer(), authed = false)
+
     /** `GET /api/status` on [baseUrl]: setup done and database up? */
     suspend fun status(baseUrl: HttpUrl): Status =
         call(Request.Builder().url(join(baseUrl, "api/status")).build(), serializer(), authed = false)
