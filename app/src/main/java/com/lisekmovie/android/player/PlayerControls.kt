@@ -1,5 +1,8 @@
 package com.lisekmovie.android.player
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -242,7 +245,11 @@ private fun Stats(ui: PlayerUi, shown: Boolean) {
             ),
         contentAlignment = Alignment.TopStart,
     ) {
-        StatsPanel(stats, ui.isTv, Modifier.widthIn(max = 900.dp).fillMaxWidth())
+        // Three columns have no room for the largest text of a phone; a little larger still fits.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
+            StatsPanel(stats, ui.isTv, Modifier.widthIn(max = 900.dp).fillMaxWidth())
+        }
     }
 }
 
@@ -470,7 +477,9 @@ private fun PlayButton(ui: PlayerUi, modifier: Modifier, size: Dp) = ControlButt
 @Composable
 private fun JumpButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, size: Dp) =
     ControlButton(icon, label, onClick, size = size) {
-        Text("10", color = Color.White, fontSize = (size.value * 0.17f).sp, lineHeight = (size.value * 0.17f).sp, fontWeight = FontWeight.Bold)
+        // Part of the icon: it does not grow with the text size.
+        val text = with(LocalDensity.current) { (size * 0.17f).toSp() }
+        Text("10", color = Color.White, fontSize = text, lineHeight = text, fontWeight = FontWeight.Bold)
     }
 
 /**

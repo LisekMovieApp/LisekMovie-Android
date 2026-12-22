@@ -38,7 +38,8 @@ class LoadViewModel<T>(private val loader: suspend () -> T, initialTick: Int = 0
     private var activeLoad: Job? = null
 
     fun onResumeTick(tick: Int) {
-        if (resume.shouldRefresh(tick)) reload(silent = true)
+        // An error from while the app was away is old news: show it loading, not failed.
+        if (resume.shouldRefresh(tick)) reload(silent = mutable.value is Load.Ok)
     }
 
     private val mutable = MutableStateFlow<Load<T>>(Load.Loading)
