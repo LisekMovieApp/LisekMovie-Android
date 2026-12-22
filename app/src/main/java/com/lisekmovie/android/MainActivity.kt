@@ -290,6 +290,9 @@ class MainActivity : ComponentActivity() {
                 ebook = { id -> nav.navigate("ebook/$id") { launchSingleTop = true } },
                 read = { book, file -> nav.navigate("read/$book/$file") { launchSingleTop = true } },
                 downloads = { nav.navigate("downloads") { launchSingleTop = true } },
+                watchTogether = { id, code, position ->
+                    startActivity(PlayerActivity.intent(this, id, startOver = false, startAt = position, room = code))
+                },
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }

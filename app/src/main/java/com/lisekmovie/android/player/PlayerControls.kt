@@ -320,10 +320,11 @@ private fun Controls(ui: PlayerUi, onBack: () -> Unit) {
             verticalAlignment = Alignment.Top,
         ) {
             ControlButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
-            Column(Modifier.padding(start = 8.dp, top = 8.dp)) {
+            Column(Modifier.weight(1f).padding(start = 8.dp, top = 8.dp)) {
                 Text(ui.title, color = Color.White, fontSize = if (ui.isTv) 24.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ui.subtitle?.let { Text(it, color = Tokens.TextSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            ui.room?.let { RoomPill(ui, it) }
         }
 
         if (!ui.isTv) {
@@ -395,6 +396,31 @@ private fun Controls(ui: PlayerUi, onBack: () -> Unit) {
                 )
             }
         }
+    }
+}
+
+/** The room and how many are in it; on a touch screen a tap copies its link. */
+@Composable
+private fun RoomPill(ui: PlayerUi, room: RoomBadge) {
+    val copy = room.onCopy?.takeIf { !ui.isTv }
+    Row(
+        Modifier
+            .padding(start = 16.dp, top = 6.dp)
+            .clip(CircleShape)
+            .background(Color(0x8C000000))
+            .then(if (copy != null) Modifier.clickable(onClick = copy) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_users),
+            contentDescription = room.members?.joinToString(", "),
+            tint = if (room.failed) Tokens.Error else if (room.members == null) Tokens.TextMuted else Tokens.Gold,
+            modifier = Modifier.size(18.dp),
+        )
+        val count = room.members?.let { "${it.size}  " }.orEmpty()
+        Text(count + room.label, color = Color.White, fontSize = if (ui.isTv) 16.sp else 14.sp, maxLines = 1)
     }
 }
 

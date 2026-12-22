@@ -41,6 +41,9 @@ data class TrackOption(val name: String, val detail: String?, val selected: Bool
 /** "Next episode" at the end of an episode; [secondsLeft] null: it waits for Play. */
 data class NextCard(val label: String?, val title: String?, val imageUrl: String?, val secondsLeft: Int?)
 
+/** The room this player is in; [members] null: not connected. [onCopy] copies its link. */
+data class RoomBadge(val label: String, val members: List<String>?, val failed: Boolean, val onCopy: (() -> Unit)?)
+
 /**
  * The video screen of this app: the picture and subtitles of Media3's PlayerView with
  * the web player's controls drawn over them ([PlayerControls]). It holds what the
@@ -118,6 +121,9 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
     var onNext by mutableStateOf<(() -> Unit)?>(null)
     var nextCard by mutableStateOf<NextCard?>(null)
     var onNextDismiss: () -> Unit = {}
+
+    /** Watching together; null: alone. */
+    var room by mutableStateOf<RoomBadge?>(null)
 
     /** "Reconnecting…" with its attempt line while the stream is being brought back. */
     var reconnecting by mutableStateOf<Pair<String, String>?>(null)

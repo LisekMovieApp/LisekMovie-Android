@@ -326,6 +326,13 @@ class ApiClient(
         return send("POST", "api/reports", BugReportCreated.serializer(), body.build())
     }
 
+    /** `POST /api/syncplay/rooms`: opens a room to watch an item together (feature `syncplay`); gives its code. */
+    suspend fun openRoom(itemId: String, position: Double): String =
+        send("POST", "api/syncplay/rooms", RoomCreated.serializer(), encode(RoomRequest(itemId, position))).code
+
+    /** What a room plays; 404 when it is gone. */
+    suspend fun room(code: String): Room = get("api/syncplay/rooms/${seg(code)}")
+
     suspend fun deleteAvatar() {
         send("DELETE", "api/users/me/avatar", JsonElement.serializer().nullable, null)
     }

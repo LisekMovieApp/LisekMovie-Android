@@ -1,9 +1,6 @@
 package com.lisekmovie.android.data
 
-import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,10 +12,6 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.add
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -243,37 +236,11 @@ class RemoteSocket(
 
     private suspend fun connection(base: HttpUrl, backoff: Backoff, carryOut: suspend (RemoteCommand) -> RemoteOutcome): End {
         val token = session()?.token ?: return End.Lost
-        val frames = Channel<String>(64)
-        val request = Request.Builder().url(ApiClient.join(base, "api/notifications/socket")).build()
-        val socket = http.newWebSocket(
-            request,
-            object : WebSocketListener() {
-                override fun onOpen(webSocket: WebSocket, response: Response) {
-                    webSocket.send(RemoteProtocol.login(token, app))
-                }
-
-                override fun onMessage(webSocket: WebSocket, text: String) {
-                    frames.trySend(text)
-                }
-
-                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                    webSocket.close(1000, null)
-                    frames.close()
-                }
-
-                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    frames.close()
-                }
-            },
-        )
+        val socket = TextSocket(http, ApiClient.join(base, "api/notifications/socket"), RemoteProtocol.login(token, app))
         try {
             var patience = HELLO_MS
             while (true) {
-                val text = try {
-                    withTimeout(patience) { frames.receiveCatching() }.getOrNull() ?: return End.Lost
-                } catch (_: TimeoutCancellationException) {
-                    return End.Lost
-                }
+                val text = socket.next(patience) ?: return End.Lost
                 when (val frame = RemoteProtocol.read(text)) {
                     RemoteFrame.Ready -> {
                         patience = SILENCE_MS
@@ -288,7 +255,7 @@ class RemoteSocket(
                 }
             }
         } finally {
-            socket.close(1000, null)
+            socket.close()
         }
     }
 

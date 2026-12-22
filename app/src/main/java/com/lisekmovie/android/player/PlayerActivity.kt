@@ -127,6 +127,9 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
     private var bandwidth = 0L
     private val history = StatsHistory()
 
+    /** Set when watching together. */
+    private var together: WatchTogether? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A video takes over from the music player (desktop does the same).
@@ -151,6 +154,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return finish()
         if (intent.hasExtra(EXTRA_AUDIO)) audioIndex = intent.getIntExtra(EXTRA_AUDIO, 0)
         subtitlePick = intent.getStringExtra(EXTRA_SUBTITLE)
+        intent.getStringExtra(EXTRA_ROOM)?.let { code -> together = WatchTogether(this, app, ui, code) { player } }
         val startAt = if (intent.hasExtra(EXTRA_START_AT)) intent.getDoubleExtra(EXTRA_START_AT, 0.0) else null
         start(itemId, startOver = intent.getBooleanExtra(EXTRA_START_OVER, false), startAt = startAt)
     }
@@ -520,6 +524,8 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             if (shownItem != response.itemId) return@launch
             if (item.title.isNotBlank()) ui.title = item.title
             ui.subtitle = episodeLabel(item.season, item.episode) ?: item.year?.toString()
+            // A room plays one film or episode.
+            if (together != null) return@launch
             // Episodes can come back without season and episode numbers: ask the server anyway
             // (a film gives no next episode).
             val following = runCatching { app.api.nextEpisode(response.itemId) }.getOrNull() ?: return@launch
@@ -577,7 +583,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         }
         exo.setMediaItem(item, (response.positionSeconds * 1000).toLong().coerceAtLeast(0))
         exo.prepare()
-        exo.playWhenReady = true
+        exo.playWhenReady = together?.follower?.opening() ?: true
         lastSession = response
         lastPosition = (response.positionSeconds * 1000).toLong()
         settledFrom = android.os.SystemClock.elapsedRealtime()
@@ -612,17 +618,23 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             if (p.playbackState == Player.STATE_READY) report(if (isPlaying) "play" else "pause")
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            together?.follower?.playingChanged(playWhenReady)
+        }
+
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 settledFrom = android.os.SystemClock.elapsedRealtime()
                 stallSince = null
                 lastPosition = new.positionMs
                 report("seek")
+                together?.follower?.moved(new.positionMs / 1000.0)
             }
         }
 
         override fun onPlaybackStateChanged(state: Int) {
             onBuffering(state == Player.STATE_BUFFERING)
+            if (state == Player.STATE_READY) together?.follower?.ready()
             if (state == Player.STATE_ENDED) onEnded()
         }
 
@@ -713,6 +725,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         report("ended")
         session = null
         heartbeat?.cancel()
+        if (together != null) return finish()
         lifecycleScope.launch {
             val following = next ?: runCatching { app.api.nextEpisode(ended.itemId) }.getOrNull()
             if (following == null || isFinishing) return@launch finish()
@@ -831,6 +844,8 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
 
     override fun onStop() {
         super.onStop()
+        // Pausing below is for this screen only, not for the others in the room.
+        together?.follower?.away()
         // Leaving the screen (not PiP): pause and save the position.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !isInPictureInPictureMode) player?.pause()
         if (isFinishing) release()
@@ -888,6 +903,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         private const val EXTRA_START_AT = "start_at"
         private const val EXTRA_AUDIO = "audio"
         private const val EXTRA_SUBTITLE = "subtitle"
+        private const val EXTRA_ROOM = "room"
 
         /** [audio] and [subtitle] come from the details page's picker ("" = subtitles off). */
         fun intent(
@@ -897,6 +913,8 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             startAt: Double? = null,
             audio: Int? = null,
             subtitle: String? = null,
+            /** The code of the room to watch in. */
+            room: String? = null,
         ): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_ITEM_ID, itemId)
@@ -905,6 +923,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
                     if (startAt != null) putExtra(EXTRA_START_AT, startAt)
                     if (audio != null) putExtra(EXTRA_AUDIO, audio)
                     if (subtitle != null) putExtra(EXTRA_SUBTITLE, subtitle)
+                    if (room != null) putExtra(EXTRA_ROOM, room)
                 }
     }
 }

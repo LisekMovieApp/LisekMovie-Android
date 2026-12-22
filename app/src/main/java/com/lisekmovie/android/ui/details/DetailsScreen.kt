@@ -59,6 +59,7 @@ import com.lisekmovie.android.ui.Load
 import com.lisekmovie.android.ui.browse.roleLabel
 import com.lisekmovie.android.ui.components.ErrorState
 import com.lisekmovie.android.ui.components.FileChip
+import com.lisekmovie.android.ui.components.IconAction
 import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.Loading
@@ -75,6 +76,8 @@ import com.lisekmovie.android.ui.home.Nav
 import com.lisekmovie.android.ui.rememberLoad
 import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
+import com.lisekmovie.android.ui.together.ShareRoomDialog
+import com.lisekmovie.android.ui.together.rememberCanWatchTogether
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -138,6 +141,21 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
     var audioPick by rememberSaveable(item.id) { mutableStateOf<Int?>(null) }
     var subtitlePick by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
 
+    // The film or episode a room is being opened for.
+    var sharing by rememberSaveable(item.id) { mutableStateOf<String?>(null) }
+    val canShare = rememberCanWatchTogether(app)
+    sharing?.let { id ->
+        ShareRoomDialog(
+            app,
+            id,
+            onStart = { code, position ->
+                sharing = null
+                nav.watchTogether(id, code, position)
+            },
+            onClose = { sharing = null },
+        )
+    }
+
     // Bumped when "mark season watched" changes the episodes, to reload them.
     var seasonTick by remember { mutableIntStateOf(0) }
     var selectedSeason by rememberSaveable(item.id) {
@@ -160,6 +178,7 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
                         else -> null
                     },
                     onDownloads = nav.downloads,
+                    onTogether = (if (item.isSeries) seriesPlayId else item.id)?.takeIf { canShare }?.let { id -> { sharing = id } },
                     picker = if (item.isSeries || details == null) null else {
                         { modifier -> StreamPicker(details, audioPick, subtitlePick, { audioPick = it }, { subtitlePick = it }, modifier) }
                     },
@@ -269,6 +288,8 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
                             app, item, selectedSeason, nav, resumeTick + seasonTick,
                             seasonDone = data.seasons.firstOrNull { it.season == selectedSeason }?.unwatchedCount == 0,
                             onSeasonChanged = { seasonTick++ },
+                            // With a remote a row is one stop: there the button on top opens a room.
+                            onTogether = if (canShare && !dimens.isTv) ({ id -> sharing = id }) else null,
                         )
                     }
                 }
@@ -291,6 +312,7 @@ private fun SeasonEpisodes(
     resumeTick: Int,
     seasonDone: Boolean,
     onSeasonChanged: () -> Unit,
+    onTogether: ((episodeId: String) -> Unit)?,
 ) {
     val seriesId = series.id
     val marks = LocalFileMarks.current
@@ -314,8 +336,13 @@ private fun SeasonEpisodes(
                     EpisodeRow(
                         app,
                         episode,
-                        trailing = if (!canDownload || missing) null else {
-                            { EpisodeDownloadIcon(app, episode.id, nav.downloads) { episodeDownload(app, series, season, episode) } }
+                        trailing = if (missing) null else {
+                            {
+                                Column {
+                                    onTogether?.let { IconAction(R.drawable.ic_users, stringResource(R.string.together_watch), { it(episode.id) }) }
+                                    if (canDownload) EpisodeDownloadIcon(app, episode.id, nav.downloads) { episodeDownload(app, series, season, episode) }
+                                }
+                            }
                         },
                     ) {
                         if (missing) Toast.makeText(context, R.string.file_play_unavailable, Toast.LENGTH_LONG).show() else nav.play(episode.id, false)

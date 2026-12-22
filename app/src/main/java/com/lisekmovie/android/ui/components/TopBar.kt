@@ -73,6 +73,8 @@ import com.lisekmovie.android.data.Library
 import com.lisekmovie.android.download.Offline
 import com.lisekmovie.android.ui.home.Nav
 import com.lisekmovie.android.ui.settings.Avatar
+import com.lisekmovie.android.ui.together.JoinRoomDialog
+import com.lisekmovie.android.ui.together.rememberCanWatchTogether
 import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
 
@@ -275,6 +277,18 @@ private fun AccountMenu(nav: Nav) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val label = stringResource(R.string.account_menu)
+    val canJoin = rememberCanWatchTogether(app)
+    var joining by rememberSaveable { mutableStateOf(false) }
+    if (joining) {
+        JoinRoomDialog(
+            app,
+            onJoin = { room ->
+                joining = false
+                nav.watchTogether(room.itemId, room.code, room.position)
+            },
+            onClose = { joining = false },
+        )
+    }
     Box {
         Box(
             Modifier
@@ -309,6 +323,7 @@ private fun AccountMenu(nav: Nav) {
             }
             val downloads = Offline.available(context)
             if (downloads) MenuRow(R.drawable.ic_download, stringResource(R.string.downloads_title), pick(nav.downloads), Modifier.focusRequester(first))
+            if (canJoin) MenuRow(R.drawable.ic_users, stringResource(R.string.together_menu), pick { joining = true })
             MenuRow(R.drawable.ic_settings, stringResource(R.string.settings_title), pick(nav.settings), if (downloads) Modifier else Modifier.focusRequester(first))
             MenuRow(R.drawable.ic_tv, stringResource(R.string.switch_server), pick(nav.switchServer))
             MenuRow(R.drawable.ic_logout, stringResource(R.string.log_out), pick(nav.logout), color = Tokens.Error)

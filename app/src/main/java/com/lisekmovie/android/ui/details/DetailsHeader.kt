@@ -87,6 +87,8 @@ internal fun DetailsHeader(
     missing: Boolean,
     onPlay: ((startOver: Boolean) -> Unit)?,
     onDownloads: () -> Unit,
+    /** Opens a room for the film, or for the next episode of a series; null: not possible. */
+    onTogether: (() -> Unit)?,
     picker: (@Composable (Modifier) -> Unit)?,
 ) {
     val dimens = LocalDimens.current
@@ -169,7 +171,7 @@ internal fun DetailsHeader(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
-                DetailsActions(app, item, state, resumable, details?.runtimeMinutes, playFocus, missing, onPlay, onDownloads)
+                DetailsActions(app, item, state, resumable, details?.runtimeMinutes, playFocus, missing, onPlay, onDownloads, onTogether)
                 FileNote(data.file, missing, side)
                 if (resumable) {
                     Spacer(Modifier.height(10.dp))
@@ -227,8 +229,8 @@ private fun rememberSave(): (block: suspend () -> Unit, undo: () -> Unit) -> Uni
 }
 
 /**
- * The page's actions as round icons (web details page): gold Play, start over, watched,
- * favourite, download. Icons have no text, so with a remote the name of the focused one
+ * The page's actions as round icons (web details page): gold Play, start over, watch
+ * together, watched, favourite, download. Icons have no text, so with a remote the name of the focused one
  * is shown under the row. [onPlay] null: nothing to play yet.
  */
 @Composable
@@ -242,6 +244,7 @@ private fun DetailsActions(
     missing: Boolean,
     onPlay: ((startOver: Boolean) -> Unit)?,
     onDownloads: () -> Unit,
+    onTogether: (() -> Unit)?,
 ) {
     val isTv = LocalDimens.current.isTv
     val save = rememberSave()
@@ -265,6 +268,10 @@ private fun DetailsActions(
                     val over = stringResource(R.string.start_over)
                     IconAction(R.drawable.ic_replay, over, { onPlay(true) }, named(over), size = 48.dp)
                 }
+            }
+            if (onTogether != null && !missing) {
+                val together = stringResource(R.string.together_watch)
+                IconAction(R.drawable.ic_users, together, onTogether, named(together), size = 48.dp)
             }
             if (!item.isSeries) {
                 val label = stringResource(if (watched) R.string.mark_unwatched else R.string.mark_watched)
