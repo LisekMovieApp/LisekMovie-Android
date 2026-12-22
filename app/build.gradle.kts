@@ -50,6 +50,8 @@ android {
             buildConfigField("boolean", "UPDATE_ALLOW_UNVERIFIED", "false")
         }
         debug {
+            // Installs next to the released app, with its own sign-in and downloads.
+            applicationIdSuffix = ".dev"
             // Debug builds may test with a release that has no SHA256SUMS (v0.1.0 has none).
             buildConfigField("boolean", "UPDATE_ALLOW_UNVERIFIED", "true")
         }
