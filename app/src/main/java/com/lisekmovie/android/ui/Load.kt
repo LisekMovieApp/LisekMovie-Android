@@ -3,6 +3,7 @@ package com.lisekmovie.android.ui
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -112,11 +113,34 @@ fun errorMessage(error: Throwable): Int {
             null -> R.string.error_connect
         }
         e.code == "transcode_capacity_reached" -> R.string.error_server_busy
+        e.code == "media_file_unavailable" -> R.string.error_file_unavailable
         e.code == "invalid_credentials" -> R.string.error_invalid_credentials
-        e.status == 429 -> R.string.error_too_many_attempts
+        e.status == 429 || e.code == "account_locked" -> R.string.error_too_many_attempts
         e.status == 503 || e.code == "server_not_ready" -> R.string.error_server_not_ready
         e.code == "password_change_required" -> R.string.error_password_change
         e.code == "decode" -> R.string.error_not_lisek
         else -> R.string.error_generic
     }
+}
+
+/** A text to show, with the time to wait when [text] names one. */
+data class Message(@StringRes val text: Int, val waitSeconds: Long? = null)
+
+@Composable
+fun Message.text(): String =
+    if (waitSeconds == null) stringResource(text) else stringResource(text, waitText(waitSeconds))
+
+/** `45 s`, or whole minutes rounded up: `15 min`. */
+fun waitText(seconds: Long): String = if (seconds < 60) "$seconds s" else "${(seconds + 59) / 60} min"
+
+/** Too many attempts: with the time to wait, when the server gave it. */
+fun limitMessage(error: Throwable): Message {
+    val wait = (error as? ApiException)?.retryAfter ?: return Message(R.string.error_too_many_attempts)
+    return Message(R.string.error_too_many_attempts_wait, wait)
+}
+
+/** The message for a failed sign-in: [errorMessage], and how long to wait after too many tries. */
+fun loginError(error: Throwable): Message {
+    val text = errorMessage(error)
+    return if (text == R.string.error_too_many_attempts) limitMessage(error) else Message(text)
 }

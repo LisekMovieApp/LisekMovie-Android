@@ -10,6 +10,8 @@
 
     <string name="error_invalid_credentials">Nieprawidłowa nazwa użytkownika lub hasło.</string>
     <string name="error_too_many_attempts">Zbyt wiele prób. Spróbuj ponownie później.</string>
+    <string name="error_too_many_attempts_wait">Zbyt wiele prób. Spróbuj ponownie za %1$s.</string>
+    <string name="error_file_unavailable">Ten materiał jest chwilowo niedostępny.</string>
     <string name="error_server_not_ready">Serwer nie jest jeszcze skonfigurowany. Dokończ konfigurację w panelu webowym.</string>
     <string name="error_not_lisek">Pod tym adresem nie odpowiada serwer LisekMovie.</string>
     <string name="error_connect">Nie można połączyć się z serwerem. Sprawdź adres i sieć.</string>

@@ -22,9 +22,9 @@ class CodeLoginTest {
 
     @Test
     fun requestsCarryEveryField() {
-        // The encoder leaves default values out: refresh must reach the server as false.
-        val token = ApiClient.json.encodeToString(DeviceCodeTokenRequest.serializer(), DeviceCodeTokenRequest("secret", refresh = false))
-        assertTrue(token, "\"refresh\":false" in token)
+        // The encoder leaves default values out: refresh must reach the server.
+        val token = ApiClient.json.encodeToString(DeviceCodeTokenRequest.serializer(), DeviceCodeTokenRequest("secret", refresh = true))
+        assertTrue(token, "\"refresh\":true" in token)
         val start = ApiClient.json.encodeToString(
             DeviceCodeStartRequest.serializer(),
             DeviceCodeStartRequest("LisekMovie Android", "Pixel", "id", "0.4.3", platform = "android"),

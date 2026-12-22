@@ -46,7 +46,13 @@ data class LoginRequest(
     val device: String,
     @SerialName("device_id") val deviceId: String,
     @SerialName("client_version") val clientVersion: String,
+    /** Asks for a refresh token. No default value: the JSON encoder would leave it out. */
+    val refresh: Boolean,
 )
+
+/** `POST /api/auth/refresh`. */
+@Serializable
+internal data class RefreshRequest(@SerialName("refresh_token") val refreshToken: String)
 
 /** `POST /api/auth/device/start`: who asks for a sign-in code. */
 @Serializable
@@ -77,8 +83,8 @@ data class DeviceCodeStart(
 }
 
 /**
- * `POST /api/auth/device/token`. `refresh = false` asks for the classic
- * long-lived token (the server's default is a refresh-token session).
+ * `POST /api/auth/device/token`. `refresh = true` asks for a session that
+ * the app renews by itself (see [SessionAuth]).
  * No default value: the JSON encoder would leave it out.
  */
 @Serializable
@@ -117,6 +123,8 @@ data class PasswordRequest(
 @Serializable
 data class LoginResponse(
     val token: String,
+    /** For `POST /api/auth/refresh`; null on servers without refresh tokens. */
+    @SerialName("refresh_token") val refreshToken: String? = null,
     val user: User = User(),
 )
 
@@ -601,6 +609,8 @@ data class LiveSession(
 data class ErrorBody(
     @SerialName("error_code") val errorCode: String? = null,
     val message: String? = null,
+    /** Seconds to wait before the next try (with 429). */
+    @SerialName("retry_after") val retryAfter: Double? = null,
 )
 
 // ---- downloads (/api/me/access, /api/media/{id}/download-ticket) -------------

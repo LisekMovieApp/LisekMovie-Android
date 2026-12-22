@@ -44,7 +44,6 @@ import okhttp3.HttpUrl
 import com.lisekmovie.android.data.ServerEntry
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
-import com.lisekmovie.android.ui.errorMessage
 import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
 import kotlinx.coroutines.launch
@@ -127,7 +126,7 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
                             // Kept only for a certificate the user accepted for this address.
                             certSha256 = app.pinFor(url),
                         )
-                        if (existing != null && existing.url != key) app.store.clearToken(existing.id)
+                        if (existing != null && existing.url != key) app.store.clearTokens(existing.id)
                         app.saveServer(entry)
                         onSaved(entry)
                     } catch (e: ApiException) {
@@ -254,6 +253,3 @@ private fun CertificatePrompt(issue: CertificateIssue, onTrust: () -> Unit, onCa
         }
     }
 }
-
-/** Kept here so errorMessage stays the single mapping for login errors. */
-internal fun loginError(e: Throwable) = errorMessage(e)

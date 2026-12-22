@@ -21,6 +21,9 @@ traffic by default since API 28.
 - The session token is sent only in the `Authorization` header, and images get it only for
   the signed-in server's host and port. Media streams use the item-scoped `?ticket=` from the
   server, so the player never sees the session token.
+- An expired session is renewed with a refresh token (`data/SessionAuth.kt`), stored next to
+  the session token and encrypted the same way. It is sent only to `/api/auth/refresh` of the
+  server that issued it, once.
 - HTTPS uses the system trust store. A self-signed certificate does not work in 0.1.0.
 
 ## 0.2.0: self-signed servers

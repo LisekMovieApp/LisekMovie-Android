@@ -13,6 +13,8 @@
 
     <string name="error_invalid_credentials">Wrong username or password.</string>
     <string name="error_too_many_attempts">Too many attempts. Try again later.</string>
+    <string name="error_too_many_attempts_wait">Too many attempts. Try again in %1$s.</string>
+    <string name="error_file_unavailable">This title is temporarily unavailable.</string>
     <string name="error_server_not_ready">The server is not set up yet. Finish the setup in the web panel.</string>
     <string name="error_not_lisek">This address does not answer like a LisekMovie server.</string>
     <string name="error_connect">Cannot connect to the server. Check the address and your network.</string>

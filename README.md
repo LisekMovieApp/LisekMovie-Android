@@ -36,7 +36,7 @@
 
 Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
 server, for phones, tablets and Android TV, in one APK. The server is the only source of
-data; the app stores only the saved servers and one session token per server.
+data; the app stores only the saved servers and the session tokens of each server.
 
 **Status:** **0.4.5**: built by CI, tested in the Android 16 phone and TV emulators (see "Testing").
 

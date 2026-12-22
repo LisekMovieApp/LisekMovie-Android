@@ -32,12 +32,16 @@ class ApiException(
     val certificate: CertificateIssue? = null,
     /** Why the server could not be reached (status 0, code `connect`). */
     val problem: ConnectionProblem? = null,
+    /** Seconds to wait before the next try, when the server said so (429). */
+    val retryAfter: Long? = null,
 ) : IOException(message ?: "HTTP $status ${code.orEmpty()}") {
     val isUnauthorized: Boolean get() = status == 401
 
     companion object {
         /** The server could not be reached: [error] from the connection. */
         fun unreachable(error: IOException): ApiException {
+            // The server's answer to a session renewal (SessionAuth), passed on as it is.
+            if (error is ApiException) return error
             val issue = Fingerprints.issueIn(error)
             if (issue != null) return ApiException(0, "certificate", error.message, issue)
             return ApiException(0, "connect", error.message, problem = ConnectionProblem.of(error, NetworkState.online.value))
@@ -96,11 +100,13 @@ data class ClientInfo(
 /**
  * Minimal LisekMovie API client (see LisekMovie-Desktop docs/SERVER_API.md).
  *
+ * [signedHttp] adds the session header and renews the session ([SessionAuth]).
  * The session token goes only in the `Authorization` header, never in a URL.
  * Media streams use the item-scoped `?ticket=` the server puts in `stream_url`.
  */
 class ApiClient(
     val http: OkHttpClient,
+    private val signedHttp: OkHttpClient,
     private val info: ClientInfo,
     private val session: () -> Session?,
     private val onUnauthorized: () -> Unit,
@@ -124,6 +130,7 @@ class ApiClient(
             device = info.device,
             deviceId = info.deviceId,
             clientVersion = info.version,
+            refresh = true,
         )
         val request = Request.Builder()
             .url(join(baseUrl, "api/auth/login"))
@@ -159,7 +166,7 @@ class ApiClient(
     suspend fun pollDeviceCode(baseUrl: HttpUrl, deviceCode: String): DevicePoll {
         val request = Request.Builder()
             .url(join(baseUrl, "api/auth/device/token"))
-            .post(encode(DeviceCodeTokenRequest(deviceCode, refresh = false)))
+            .post(encode(DeviceCodeTokenRequest(deviceCode, refresh = true)))
             .build()
         return try {
             DevicePoll.Approved(call(request, serializer<LoginResponse>(), authed = false))
@@ -233,13 +240,11 @@ class ApiClient(
 
     private suspend fun <T> raw(path: String, read: (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
         val base = session()?.baseUrl ?: throw ApiException(401, "missing_token")
-        val auth = authorization() ?: throw ApiException(401, "missing_token")
-        val request = Request.Builder().url(join(base, path)).header("Authorization", auth).build()
-        http.newCall(request).readApi { r ->
+        val request = Request.Builder().url(join(base, path)).build()
+        signedHttp.newCall(request).readApi { r ->
             if (!r.isSuccessful) {
-                val code = runCatching { json.decodeFromString<ErrorBody>(r.body?.string().orEmpty()).errorCode }.getOrNull()
                 if (r.code == 401) onUnauthorized()
-                throw ApiException(r.code, code)
+                throw refusal(r, r.body?.string().orEmpty())
             }
             read(r)
         }
@@ -551,12 +556,7 @@ class ApiClient(
         return join(base, path).toString()
     }
 
-    /** The `Authorization` header value of the current session, or null when signed out. */
-    fun authorization(): String? = session()?.token?.let(::authorization)
-
-    private fun authorization(token: String): String =
-        "LisekMovie Client=\"${safe(info.client)}\", Device=\"${safe(info.device)}\", " +
-            "DeviceId=\"${safe(info.deviceId)}\", Version=\"${safe(info.version)}\", Token=\"$token\""
+    private fun authorization(token: String): String = authorization(info, token)
 
     // ---- plumbing ----------------------------------------------------------------
 
@@ -570,19 +570,12 @@ class ApiClient(
 
     private suspend fun <T> call(request: Request, de: KSerializer<T>, authed: Boolean): T =
         withContext(Dispatchers.IO) {
-            val finalRequest = if (authed) {
-                val auth = authorization() ?: throw ApiException(401, "missing_token")
-                request.newBuilder().header("Authorization", auth).build()
-            } else {
-                request
-            }
-            http.newCall(finalRequest).readApi { r ->
+            if (authed && session() == null) throw ApiException(401, "missing_token")
+            (if (authed) signedHttp else http).newCall(request).readApi { r ->
                 val text = r.body?.string().orEmpty()
                 if (!r.isSuccessful) {
-                    // Status first, error_code second; the body may be empty or not JSON.
-                    val code = runCatching { json.decodeFromString<ErrorBody>(text).errorCode }.getOrNull()
                     if (authed && r.code == 401) onUnauthorized()
-                    throw ApiException(r.code, code)
+                    throw refusal(r, text)
                 }
                 try {
                     json.decodeFromString(de, text.ifBlank { "null" })
@@ -592,6 +585,16 @@ class ApiClient(
                 }
             }
         }
+
+    /** Status first, error_code second; the body may be empty or not JSON. */
+    private fun refusal(response: okhttp3.Response, text: String): ApiException {
+        val body = runCatching { json.decodeFromString<ErrorBody>(text) }.getOrNull()
+        return ApiException(
+            response.code,
+            body?.errorCode,
+            retryAfter = retryAfter(response) ?: body?.retryAfter?.let { kotlin.math.ceil(it).toLong() }?.takeIf { it > 0 },
+        )
+    }
 
     private inline fun <reified T> encode(value: T): RequestBody =
         json.encodeToString(serializer<T>(), value).toRequestBody(JSON)
@@ -613,6 +616,11 @@ class ApiClient(
             val rel = path.trimStart('/')
             return "$root/$rel".toHttpUrlOrNull() ?: throw ApiException(0, "bad_url")
         }
+
+        /** The `Authorization` header value for a session token. */
+        fun authorization(info: ClientInfo, token: String): String =
+            "LisekMovie Client=\"${safe(info.client)}\", Device=\"${safe(info.device)}\", " +
+                "DeviceId=\"${safe(info.deviceId)}\", Version=\"${safe(info.version)}\", Token=\"$token\""
 
         private fun seg(value: String): String =
             java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")

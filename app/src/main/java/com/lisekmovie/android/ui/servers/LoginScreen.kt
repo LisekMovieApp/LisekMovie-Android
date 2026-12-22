@@ -45,6 +45,9 @@ import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.DeviceCodeStart
 import com.lisekmovie.android.data.DevicePoll
 import com.lisekmovie.android.data.LoginResponse
+import com.lisekmovie.android.ui.Message
+import com.lisekmovie.android.ui.loginError
+import com.lisekmovie.android.ui.text
 import com.lisekmovie.android.ui.settings.PasswordForm
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
@@ -61,7 +64,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
     var username by rememberSaveable { mutableStateOf(server?.username.orEmpty()) }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Int?>(if (expired) R.string.session_expired else null) }
+    var error by remember { mutableStateOf(if (expired) Message(R.string.session_expired) else null) }
     var restricted by remember { mutableStateOf<LoginResponse?>(null) }
     // Sign-in with a code (device flow): the code shown while waiting for approval.
     var code by remember { mutableStateOf<DeviceCodeStart?>(null) }
@@ -82,7 +85,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
             // A restricted session: it can only set the new password (as on desktop).
             restricted = response
         } else {
-            app.signedIn(server, response.token, response.user.username.ifEmpty { username.trim() }, response.user.uiLanguage)
+            app.signedIn(server, response, username)
         }
     }
 
@@ -112,7 +115,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
                 code = app.api.startDeviceCode(base)
             } catch (e: ApiException) {
                 // An older server has no device codes.
-                error = if (e.status == 404 || e.status == 405 || e.status == 400) R.string.code_unsupported else loginError(e)
+                error = if (e.status == 404 || e.status == 405 || e.status == 400) Message(R.string.code_unsupported) else loginError(e)
             } finally {
                 busy = false
             }
@@ -139,12 +142,12 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
                 DevicePoll.Pending -> {}
                 DevicePoll.SlowDown -> interval = (interval + 5).coerceAtMost(60)
                 DevicePoll.Denied -> {
-                    error = R.string.code_denied
+                    error = Message(R.string.code_denied)
                     code = null
                     return@LaunchedEffect
                 }
                 DevicePoll.Expired -> {
-                    error = R.string.code_expired
+                    error = Message(R.string.code_expired)
                     code = null
                     return@LaunchedEffect
                 }
@@ -175,9 +178,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
                 PasswordForm(
                     askCurrent = false,
                     submit = { _, new -> app.api.changePassword(null, new, base, login.token) },
-                    onDone = { changed ->
-                        app.signedIn(server, changed.token, changed.user.username.ifEmpty { username.trim() }, changed.user.uiLanguage)
-                    },
+                    onDone = { changed -> app.signedIn(server, changed, username) },
                     onCancel = { restricted = null },
                     modifier = Modifier
                         .border(1.dp, Tokens.Surface, Tokens.RadiusLg)
@@ -247,7 +248,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
                     passwordField(Modifier.weight(1f))
                     signIn(Modifier)
                 }
-                error?.let { Text(stringResource(it), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
+                error?.let { Text(it.text(), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Typing a password with a remote is slow: a code approved on the phone is easier.
                     LisekButton(stringResource(R.string.sign_in_with_code), onClick = ::startCode, primary = false, enabled = !busy)
@@ -273,7 +274,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
             Column(panel.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 usernameField(Modifier.fillMaxWidth())
                 passwordField(Modifier.fillMaxWidth())
-                error?.let { Text(stringResource(it), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
+                error?.let { Text(it.text(), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
                 signIn(Modifier.fillMaxWidth().padding(top = 12.dp))
                 LisekButton(
                     stringResource(R.string.sign_in_with_code),
