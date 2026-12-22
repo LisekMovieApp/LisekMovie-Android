@@ -1,5 +1,6 @@
 package com.lisekmovie.android.ui.home
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,9 +20,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -45,6 +49,7 @@ import com.lisekmovie.android.ui.components.ErrorState
 import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.Loading
 import com.lisekmovie.android.ui.components.LocalFileMarks
+import com.lisekmovie.android.ui.components.LocalFocusMemory
 import com.lisekmovie.android.ui.components.MediaRow
 import com.lisekmovie.android.ui.components.NavKey
 import com.lisekmovie.android.ui.components.Top10Card
@@ -145,13 +150,37 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
     val heroFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }
     val returnToInfo = rememberSaveable { mutableStateOf(false) }
+    val memory = LocalFocusMemory.current
     LaunchedEffect(Unit) {
+        // Back from a card's page: that card takes the focus, where the page was left.
+        if (!returnToInfo.value && memory?.wanted != null) return@LaunchedEffect
+        memory?.forget()
         val target = if (dimens.isTv && returnToInfo.value) infoFocus else heroFocus
         runCatching { target.requestFocus() }
         returnToInfo.value = false
         // Focusing Play may scroll the page a little; it should open at its top.
         delay(300)
         if (listState.firstVisibleItemIndex == 0) listState.scrollToItem(0)
+    }
+    // TV: Back far down the page goes to its top first; from there it closes the app.
+    val scope = rememberCoroutineScope()
+    val below by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    BackHandler(enabled = dimens.isTv && below) {
+        scope.launch {
+            listState.scrollToItem(0)
+            withFrameNanos { }
+            runCatching { heroFocus.requestFocus() }
+        }
+    }
+    // A film that was just watched moves to the front of "Continue watching": the row follows it.
+    val continueRow = rememberLazyListState()
+    val newest = data.continueWatching.firstOrNull()?.id
+    var newestSeen by rememberSaveable { mutableStateOf(newest) }
+    LaunchedEffect(newest) {
+        if (newest != newestSeen) {
+            newestSeen = newest
+            continueRow.scrollToItem(0)
+        }
     }
     val slides = remember(data.feed) { heroItems(data.feed) }
     fun open(item: MediaItem) = nav.details(item.id)
@@ -193,7 +222,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
             }
             if (data.continueWatching.isNotEmpty()) {
                 item {
-                    MediaRow(stringResource(R.string.row_continue)) {
+                    MediaRow(stringResource(R.string.row_continue), continueRow) {
                         items(data.continueWatching, key = { it.id }) { entry ->
                             val minutes = stringResource(R.string.minutes_left, entry.minutesLeft)
                             val caption = if (entry.season != null && entry.episode != null) {

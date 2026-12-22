@@ -17,6 +17,7 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -181,7 +182,8 @@ internal fun Hero(
                 HeroText(app, slide, compact = landscape && !dimens.isTv)
             }
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // The largest text of a phone does not fit both in one line.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 HeroButton(stringResource(R.string.play), R.drawable.ic_play, true, { onPlay(slides[current]) }, Modifier.focusRequester(playFocus))
                 HeroButton(
                     stringResource(R.string.more_info), R.drawable.ic_info, false,

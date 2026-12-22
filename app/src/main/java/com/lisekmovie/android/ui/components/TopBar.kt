@@ -148,9 +148,10 @@ private fun NavTabs(entries: List<NavEntry>, selectedKey: String, modifier: Modi
         }
     }
     // Opening a tab's page: the D-pad focus starts on its own tab (not on Home, the first
-    // one), once per screen, so coming back from details keeps the focus where it was.
+    // one), once per screen. Coming back, a card that had the focus gets it instead.
     val selectedFocus = remember { FocusRequester() }
-    var focusedSelected by rememberSaveable { mutableStateOf(false) }
+    val memory = LocalFocusMemory.current
+    var focusedSelected by remember { mutableStateOf(memory?.wanted != null) }
     LaunchedEffect(selectedIndex) {
         if (isTv && selectedIndex > 0 && !focusedSelected) {
             focusedSelected = runCatching { selectedFocus.requestFocus() }.isSuccess

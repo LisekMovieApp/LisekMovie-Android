@@ -64,12 +64,14 @@ import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.Loading
 import com.lisekmovie.android.ui.components.LocalFileMarks
+import com.lisekmovie.android.ui.components.LocalFocusMemory
 import com.lisekmovie.android.ui.components.MediaRow
 import com.lisekmovie.android.ui.components.PersonCard
 import com.lisekmovie.android.ui.components.PosterCard
 import com.lisekmovie.android.ui.components.ProgressLine
 import com.lisekmovie.android.ui.components.bleedTop
 import com.lisekmovie.android.ui.components.focusCard
+import com.lisekmovie.android.ui.components.labelWidth
 import com.lisekmovie.android.ui.components.statusBarHeight
 import com.lisekmovie.android.ui.errorMessage
 import com.lisekmovie.android.ui.home.Nav
@@ -127,7 +129,10 @@ private fun DetailsContent(app: LisekApp, data: DetailsData, nav: Nav, resumeTic
     val missing = data.file?.isMissing ?: (LocalFileMarks.current.of(item.id) == FileMark.Missing)
     val playFocus = remember { FocusRequester() }
     val list = rememberLazyListState()
+    val memory = LocalFocusMemory.current
     LaunchedEffect(Unit) {
+        // Back from a person or another film of the page: its card takes the focus.
+        if (memory?.wanted != null) return@LaunchedEffect
         runCatching { playFocus.requestFocus() }
         // Focusing the button scrolls the backdrop off screen; the page should open at its top.
         delay(300)
@@ -410,7 +415,7 @@ internal fun clock(seconds: Double): String {
 private fun Fact(label: String, value: String) {
     if (value.isBlank()) return
     Row(Modifier.padding(vertical = 3.dp)) {
-        Text(label, modifier = Modifier.width(104.dp), color = Tokens.TextBody, style = MaterialTheme.typography.bodyMedium)
+        Text(label, modifier = Modifier.width(labelWidth(104.dp)), color = Tokens.TextBody, style = MaterialTheme.typography.bodyMedium)
         Text(value, color = Tokens.Gold, style = MaterialTheme.typography.bodyMedium)
     }
 }
