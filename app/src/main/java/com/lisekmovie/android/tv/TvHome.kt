@@ -6,13 +6,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Base64
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import androidx.tvprovider.media.tv.PreviewChannel
 import androidx.tvprovider.media.tv.PreviewChannelHelper
@@ -49,6 +50,7 @@ import java.security.SecureRandom
 object TvHome {
     private const val TAG = "TvHome"
     private const val PREFS = "lisek_tv_home"
+    private const val LOGO_PX = 240
     private const val KEY_CHANNEL = "channel_id"
     private const val KEY_CHANNEL_ITEMS = "channel_items_2"
     private const val MAX_WATCH_NEXT = 12
@@ -140,7 +142,8 @@ object TvHome {
         if (channelId !in own) channelId = -1
         own.filter { it != channelId }.forEach { app.contentResolver.delete(TvContractCompat.buildChannelUri(it), null, null) }
         if (channelId < 0) {
-            val logo = BitmapFactory.decodeResource(app.resources, R.mipmap.ic_launcher)
+            // The icon is adaptive (layers in XML), so it has to be drawn; without a logo there is no channel.
+            val logo = ContextCompat.getDrawable(app, R.mipmap.ic_launcher)?.toBitmap(LOGO_PX, LOGO_PX)
             val channel = PreviewChannel.Builder()
                 .setDisplayName(app.getString(R.string.tv_channel_name))
                 .setAppLinkIntent(Intent(app, MainActivity::class.java))

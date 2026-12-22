@@ -1,5 +1,6 @@
 package com.lisekmovie.android.ui.home
 
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -164,7 +165,10 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
     }
     // TV: Back far down the page goes to its top first; from there it closes the app.
     val scope = rememberCoroutineScope()
-    val below by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    var onHero by remember { mutableStateOf(false) }
+    val below by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || (listState.firstVisibleItemScrollOffset > 0 && !onHero) }
+    }
     BackHandler(enabled = dimens.isTv && below) {
         scope.launch {
             listState.scrollToItem(0)
@@ -202,7 +206,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                 if (slides.isEmpty()) {
                     if (dimens.isTv) topBar(Modifier) else Spacer(Modifier.height(top + 56.dp))
                 } else {
-                    Box(Modifier.showWhole()) {
+                    Box(Modifier.showWhole().onFocusChanged { onHero = it.hasFocus }) {
                         Hero(
                             app = app,
                             slides = slides,

@@ -1,5 +1,6 @@
 package com.lisekmovie.android.ui.browse
 
+import com.lisekmovie.android.ui.components.LocalFocusMemory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -180,7 +181,9 @@ private fun PersonContent(app: LisekApp, person: Person, nav: Nav) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val movies = person.filmography.filter { !it.item.isSeries }
     val series = person.filmography.filter { it.item.isSeries }
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    // Coming back, the card that was opened takes the focus.
+    val memory = LocalFocusMemory.current
+    LaunchedEffect(Unit) { if (memory?.wanted == null) runCatching { firstFocus.requestFocus() } }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dimens.rowGap / 2)) {
         item {
             Row(
@@ -268,7 +271,9 @@ fun CollectionScreen(app: LisekApp, collectionId: String, nav: Nav) {
 private fun CollectionContent(app: LisekApp, collection: Collection, nav: Nav) {
     val dimens = LocalDimens.current
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+    // Coming back, the card that was opened takes the focus.
+    val memory = LocalFocusMemory.current
+    LaunchedEffect(Unit) { if (memory?.wanted == null) runCatching { playFocus.requestFocus() } }
     val years = listOfNotNull(collection.firstYear, collection.lastYear).distinct().joinToString("–")
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dimens.rowGap / 2)) {
         item {

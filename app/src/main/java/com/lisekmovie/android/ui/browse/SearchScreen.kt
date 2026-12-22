@@ -1,5 +1,6 @@
 package com.lisekmovie.android.ui.browse
 
+import com.lisekmovie.android.ui.components.LocalFocusMemory
 import android.content.Context
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -80,7 +81,8 @@ fun SearchScreen(app: LisekApp, nav: Nav, initialQuery: String = "") {
     var state by remember { mutableStateOf<SearchState>(SearchState.Idle) }
     val fieldFocus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { runCatching { fieldFocus.requestFocus() } }
+    val memory = LocalFocusMemory.current
+    LaunchedEffect(Unit) { if (memory?.wanted == null) runCatching { fieldFocus.requestFocus() } }
     LaunchedEffect(query) {
         val q = query.trim()
         if (q.length < 2) {
