@@ -3,6 +3,8 @@ package com.lisekmovie.android.ui
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -14,6 +16,7 @@ import com.lisekmovie.android.data.NetworkState
 import com.lisekmovie.android.data.isTemporary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -123,24 +126,40 @@ fun errorMessage(error: Throwable): Int {
     }
 }
 
-/** A text to show, with the time to wait when [text] names one. */
-data class Message(@StringRes val text: Int, val waitSeconds: Long? = null)
+/** A text to show. [until] is set after too many attempts: no new try before it (epoch milliseconds). */
+data class Message(@StringRes val text: Int, val until: Long? = null)
 
 @Composable
 fun Message.text(): String =
-    if (waitSeconds == null) stringResource(text) else stringResource(text, waitText(waitSeconds))
+    if (until == null) stringResource(text) else stringResource(text, countdownText(secondsLeft()))
 
-/** `45 s`, or whole minutes rounded up: `15 min`. */
-fun waitText(seconds: Long): String = if (seconds < 60) "$seconds s" else "${(seconds + 59) / 60} min"
+/** Seconds of the wait that are left, counting down on the screen; 0 without one. */
+@Composable
+fun Message?.secondsLeft(): Long {
+    val until = this?.until ?: return 0
+    val left by produceState(secondsUntil(until), until) {
+        while (value > 0) {
+            delay(1000)
+            value = secondsUntil(until)
+        }
+    }
+    return left
+}
+
+private fun secondsUntil(until: Long): Long = ((until - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0)
+
+/** `45 s`, or minutes and seconds: `14:37`. */
+fun countdownText(seconds: Long): String =
+    if (seconds < 60) "$seconds s" else "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 
 /** Too many attempts: with the time to wait, when the server gave it. */
-fun limitMessage(error: Throwable): Message {
+fun limitMessage(error: Throwable, now: Long = System.currentTimeMillis()): Message {
     val wait = (error as? ApiException)?.retryAfter ?: return Message(R.string.error_too_many_attempts)
-    return Message(R.string.error_too_many_attempts_wait, wait)
+    return Message(R.string.error_too_many_attempts_wait, now + wait * 1000)
 }
 
 /** The message for a failed sign-in: [errorMessage], and how long to wait after too many tries. */
-fun loginError(error: Throwable): Message {
+fun loginError(error: Throwable, now: Long = System.currentTimeMillis()): Message {
     val text = errorMessage(error)
-    return if (text == R.string.error_too_many_attempts) limitMessage(error) else Message(text)
+    return if (text == R.string.error_too_many_attempts) limitMessage(error, now) else Message(text)
 }

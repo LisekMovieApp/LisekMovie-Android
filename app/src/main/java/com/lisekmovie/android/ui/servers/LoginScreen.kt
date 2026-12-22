@@ -47,6 +47,7 @@ import com.lisekmovie.android.data.DevicePoll
 import com.lisekmovie.android.data.LoginResponse
 import com.lisekmovie.android.ui.Message
 import com.lisekmovie.android.ui.loginError
+import com.lisekmovie.android.ui.secondsLeft
 import com.lisekmovie.android.ui.text
 import com.lisekmovie.android.ui.settings.PasswordForm
 import com.lisekmovie.android.ui.components.LisekButton
@@ -77,7 +78,9 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
         LaunchedEffect(Unit) { onBack() }
         return
     }
-    val canSubmit = !busy && username.isNotBlank() && password.isNotEmpty()
+    // Too many attempts: no new try until the countdown on the screen ends.
+    val wait = error.secondsLeft()
+    val canSubmit = !busy && wait == 0L && username.isNotBlank() && password.isNotEmpty()
 
     fun loggedIn(response: LoginResponse) {
         password = ""
@@ -248,7 +251,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
                     passwordField(Modifier.weight(1f))
                     signIn(Modifier)
                 }
-                error?.let { Text(it.text(), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
+                error?.takeIf { it.until == null || wait > 0 }?.let { Text(it.text(), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Typing a password with a remote is slow: a code approved on the phone is easier.
                     LisekButton(stringResource(R.string.sign_in_with_code), onClick = ::startCode, primary = false, enabled = !busy)
@@ -274,7 +277,7 @@ fun LoginScreen(app: LisekApp, serverId: String, expired: Boolean, onBack: () ->
             Column(panel.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 usernameField(Modifier.fillMaxWidth())
                 passwordField(Modifier.fillMaxWidth())
-                error?.let { Text(it.text(), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
+                error?.takeIf { it.until == null || wait > 0 }?.let { Text(it.text(), color = Tokens.Error, style = MaterialTheme.typography.bodyMedium) }
                 signIn(Modifier.fillMaxWidth().padding(top = 12.dp))
                 LisekButton(
                     stringResource(R.string.sign_in_with_code),

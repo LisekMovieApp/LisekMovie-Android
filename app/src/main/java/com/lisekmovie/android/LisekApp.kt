@@ -55,6 +55,8 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     lateinit var updater: Updater
         private set
 
+    private lateinit var auth: SessionAuth
+
     /** Client for signed-in calls, images and music: adds the session header and renews the session. */
     lateinit var mediaHttp: OkHttpClient
         private set
@@ -114,7 +116,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
             deviceId = store.deviceId,
             version = BuildConfig.VERSION_NAME,
         )
-        val auth = SessionAuth(
+        auth = SessionAuth(
             http = http,
             session = { sessionState.value },
             header = { token -> ApiClient.authorization(info, token) },
@@ -175,6 +177,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         applyLanguage(login.user.uiLanguage)
         val updated = server.copy(username = login.user.username.ifEmpty { username.trim() })
         store.saveTokens(server.id, SessionTokens(login.token, login.refreshToken))
+        auth.expiresIn(login.token, login.expiresIn)
         saveServer(updated)
         open(updated)
     }

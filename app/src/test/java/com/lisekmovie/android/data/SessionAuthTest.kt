@@ -44,6 +44,8 @@ class SessionAuthTest {
     private val headers = CopyOnWriteArrayList<String?>()
 
     @Volatile private var unauthorized = 0
+    @Volatile private var now = 0L
+    private lateinit var auth: SessionAuth
     private lateinit var signed: OkHttpClient
     private lateinit var api: ApiClient
 
@@ -71,10 +73,11 @@ class SessionAuthTest {
         kept["a"] = SessionTokens("old", "r1")
         val info = ClientInfo("Test", "JVM", "id", "1")
         val plain = OkHttpClient()
+        auth = SessionAuth(plain, { session }, { ApiClient.authorization(info, it) }, keeper, { id, old, new ->
+            session = session?.let { if (it.server.id == id && it.token == old) it.copy(token = new) else it }
+        }, { now })
         signed = plain.newBuilder().addInterceptor(
-            SessionAuth(plain, { session }, { ApiClient.authorization(info, it) }, keeper) { id, old, new ->
-                session = session?.let { if (it.server.id == id && it.token == old) it.copy(token = new) else it }
-            },
+            auth,
         ).build()
         api = ApiClient(plain, signed, info, { session }, { unauthorized++ })
     }
@@ -131,6 +134,30 @@ class SessionAuthTest {
         assertEquals(0, unauthorized)
         refreshAnswer = null
         runBlocking { api.libraries() }
+    }
+
+    @Test
+    fun endingTokenIsRenewedBeforeTheCall() {
+        goodToken = "old"
+        auth.expiresIn("old", 3600)
+        runBlocking { api.libraries() }
+        assertTrue(refreshes.isEmpty())
+        // Two minutes to the end are enough; one is not. The server is down: the call goes on.
+        now = TimeUnit.SECONDS.toNanos(3480)
+        runBlocking { api.libraries() }
+        assertTrue(refreshes.isEmpty())
+        refreshAnswer = { refusal(503, "database_unavailable") }
+        now = TimeUnit.SECONDS.toNanos(3540)
+        runBlocking { repeat(3) { api.libraries() } }
+        assertEquals(1, refreshes.size)
+        // Half a minute later it is tried again, before the call.
+        refreshAnswer = null
+        goodToken = "new"
+        now = TimeUnit.SECONDS.toNanos(3570)
+        headers.clear()
+        runBlocking { api.libraries() }
+        assertEquals(1, headers.size)
+        assertEquals("new", session?.token)
     }
 
     @Test

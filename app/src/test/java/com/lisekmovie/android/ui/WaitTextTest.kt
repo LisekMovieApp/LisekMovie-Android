@@ -7,18 +7,17 @@ import org.junit.Test
 
 class WaitTextTest {
     @Test
-    fun wholeMinutesAreRoundedUp() {
-        assertEquals("45 s", waitText(45))
-        assertEquals("1 min", waitText(60))
-        assertEquals("2 min", waitText(61))
-        assertEquals("15 min", waitText(900))
+    fun countdownIsShortAndReadable() {
+        assertEquals("45 s", countdownText(45))
+        assertEquals("1:00", countdownText(60))
+        assertEquals("14:37", countdownText(877))
     }
 
     @Test
     fun loginErrorNamesTheWaitWhenKnown() {
         assertEquals(
-            Message(R.string.error_too_many_attempts_wait, 900),
-            loginError(ApiException(429, "too_many_attempts", retryAfter = 900)),
+            Message(R.string.error_too_many_attempts_wait, 1_000 + 900_000),
+            loginError(ApiException(429, "too_many_attempts", retryAfter = 900), now = 1_000),
         )
         assertEquals(Message(R.string.error_too_many_attempts), loginError(ApiException(429, "too_many_attempts")))
         assertEquals(Message(R.string.error_invalid_credentials), loginError(ApiException(401, "invalid_credentials")))

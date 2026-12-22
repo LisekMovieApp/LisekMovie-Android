@@ -13,6 +13,7 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /** The tokens of one session. [refresh] is null on servers without refresh tokens. */
 data class SessionTokens(val access: String, val refresh: String?) {
@@ -40,6 +41,9 @@ interface TokenKeeper {
  * one at a time on their own thread, and a cancelled request does not cancel
  * the renewal that it started.
  *
+ * When the end of the token is known (after [expiresIn] or a renewal), it is
+ * renewed shortly before that, so requests do not have to be refused first.
+ *
  * Without a refresh token, or when the server refuses it, the 401 goes on to
  * the caller. No connection or a busy server is reported as that, and the
  * session is kept.
@@ -52,15 +56,41 @@ class SessionAuth(
     private val keeper: TokenKeeper,
     /** The server replaced the access token `old` of a server's session with `new`. */
     private val onRenewed: (serverId: String, old: String, new: String) -> Unit,
+    private val clock: () -> Long = System::nanoTime,
 ) : Interceptor {
     private val renewals = Executors.newSingleThreadExecutor { work ->
         Thread(work, "session-renewal").apply { isDaemon = true }
     }
 
+    private class Early(val token: String, val at: Long)
+
+    /** Renew this token before the next request after this moment (`nanoTime`). */
+    @Volatile
+    private var early: Early? = null
+
+    /** The access [token] lives for [seconds] from now. */
+    fun expiresIn(token: String, seconds: Long?) {
+        // A very short life leaves no room to be early.
+        early = seconds?.takeIf { it > RENEW_EARLY * 2 }
+            ?.let { Early(token, clock() + TimeUnit.SECONDS.toNanos(it - RENEW_EARLY)) }
+    }
+
+    private fun endsSoon(token: String): Boolean {
+        val due = early?.takeIf { it.token == token && clock() - it.at >= 0 } ?: return false
+        // The next early try, should this one fail.
+        early = Early(due.token, clock() + TimeUnit.SECONDS.toNanos(RENEW_AGAIN))
+        return true
+    }
+
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
-        val current = session()
-        if (current == null || !sameServer(request.url, current.baseUrl)) return chain.proceed(request)
+        val opened = session()
+        if (opened == null || !sameServer(request.url, opened.baseUrl)) return chain.proceed(request)
+        var current: Session = opened
+        if (endsSoon(current.token)) {
+            // Not renewed: the token may still do, and a refusal is handled below.
+            (renew(current) as? Outcome.Renewed)?.let { current = current.copy(token = it.token) }
+        }
         val response = chain.proceed(signed(request, current.token))
         if (response.code != 401 || !sameServer(response.request.url, current.baseUrl)) return response
         // Other 401 answers (a wrong password) are not about the token.
@@ -129,6 +159,7 @@ class SessionAuth(
         val now = keeper.tokens(id)
         if (now != stored) return if (now == null) Outcome.Refused else Outcome.Renewed(now.access)
         keeper.saveTokens(id, SessionTokens(login.token, login.refreshToken))
+        expiresIn(login.token, login.expiresIn)
         onRenewed(id, refused.token, login.token)
         return Outcome.Renewed(login.token)
     }
@@ -156,6 +187,12 @@ class SessionAuth(
 
     private companion object {
         const val MAX_ERROR_BODY = 64L * 1024
+
+        /** Seconds before its end that a token is renewed. */
+        const val RENEW_EARLY = 90L
+
+        /** Seconds to the next early try after one that failed. */
+        const val RENEW_AGAIN = 30L
     }
 }
 

@@ -426,10 +426,20 @@ class ApiClient(
     suspend fun itemDetails(id: String): ItemDetails = get("api/media/${seg(id)}/details")
     suspend fun itemState(id: String): ItemFlags = get("api/media/${seg(id)}/state")
     suspend fun seasonCards(seriesId: String): List<SeasonCard> =
-        get<SeasonCardsResponse>("api/media/${seg(seriesId)}/season-cards").items
+        gone(SeasonCardsResponse()) { get("api/media/${seg(seriesId)}/season-cards") }.items
 
     suspend fun season(seriesId: String, season: Int): SeasonPage =
-        get("api/media/${seg(seriesId)}/seasons/$season/episodes")
+        gone(SeasonPage()) { get("api/media/${seg(seriesId)}/seasons/$season/episodes") }
+
+    /**
+     * Servers differ in how they answer for a series or season with nothing to show:
+     * an empty list, or 404. Both are an empty answer.
+     */
+    private inline fun <T> gone(empty: T, call: () -> T): T = try {
+        call()
+    } catch (e: ApiException) {
+        if (e.status == 404) empty else throw e
+    }
 
     suspend fun watchStateOf(id: String): WatchState? = watchList().firstOrNull { it.id == id }
 

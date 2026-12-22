@@ -26,6 +26,7 @@ import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.LoginResponse
 import com.lisekmovie.android.ui.Message
 import com.lisekmovie.android.ui.limitMessage
+import com.lisekmovie.android.ui.secondsLeft
 import com.lisekmovie.android.ui.text
 import com.lisekmovie.android.ui.components.ChoiceChip
 import com.lisekmovie.android.ui.components.LisekButton
@@ -64,9 +65,11 @@ fun PasswordForm(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Message?>(null) }
     val scope = rememberCoroutineScope()
+    // Too many attempts: no new try until the countdown on the screen ends.
+    val wait = error.secondsLeft()
 
     fun send() {
-        if (busy) return
+        if (busy || wait > 0) return
         error = when {
             askCurrent && current.isEmpty() -> Message(R.string.password_current_required)
             new.isEmpty() || new != repeat -> Message(R.string.password_mismatch)
@@ -105,9 +108,9 @@ fun PasswordForm(
             onDone = ::send,
         )
         Text(stringResource(R.string.password_hint, MIN_PASSWORD_LENGTH), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted)
-        error?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = Tokens.Error) }
+        error?.takeIf { it.until == null || wait > 0 }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = Tokens.Error) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LisekButton(stringResource(R.string.password_save), onClick = ::send, enabled = !busy)
+            LisekButton(stringResource(R.string.password_save), onClick = ::send, enabled = !busy && wait == 0L)
             if (onCancel != null) LisekButton(stringResource(R.string.cancel), onClick = onCancel, primary = false, enabled = !busy)
         }
     }

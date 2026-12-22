@@ -125,6 +125,8 @@ data class LoginResponse(
     val token: String,
     /** For `POST /api/auth/refresh`; null on servers without refresh tokens. */
     @SerialName("refresh_token") val refreshToken: String? = null,
+    /** Seconds [token] lives, when it can be renewed. */
+    @SerialName("expires_in") val expiresIn: Long? = null,
     val user: User = User(),
 )
 
