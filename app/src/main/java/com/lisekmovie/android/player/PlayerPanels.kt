@@ -1,5 +1,7 @@
 package com.lisekmovie.android.player
 
+import androidx.compose.ui.platform.LocalDensity
+import java.text.NumberFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -153,11 +156,14 @@ private fun SettingsBody(ui: PlayerUi, first: FocusRequester) {
     val context = LocalContext.current
     val prefs by ui.app.playback.value.collectAsState()
     val qualities = ui.qualities
+    // With large text a line of five names does not fit.
+    val largeText = LocalDensity.current.fontScale > 1.3f
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (qualities.size > 1) {
             Column {
                 Heading(stringResource(R.string.stream_quality))
-                qualities.chunked(5).forEach { line ->
+                val perLine = if (largeText) 3 else 5
+                qualities.chunked(perLine).forEach { line ->
                     Tiles {
                         line.forEach { q ->
                             val on = q == ui.quality
@@ -175,7 +181,7 @@ private fun SettingsBody(ui: PlayerUi, first: FocusRequester) {
                                 }
                             }
                         }
-                        repeat(5 - line.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(perLine - line.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -227,7 +233,8 @@ private fun SettingsBody(ui: PlayerUi, first: FocusRequester) {
             Tiles {
                 SPEEDS.forEach { value ->
                     Tile(ui.speed == value, { ui.changeSpeed(value) }) {
-                        Text(value.toString().removeSuffix(".0") + "×", color = Color.White, fontSize = 14.sp)
+                        // "1,25×": as the language writes it.
+                        Text(NumberFormat.getInstance().format(value) + "×", color = Color.White, fontSize = 14.sp, maxLines = 1)
                     }
                 }
             }
@@ -284,7 +291,7 @@ private fun OptionLine(name: String, detail: String?, on: Boolean, modifier: Mod
 
 @Composable
 private fun Tiles(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(bottom = 6.dp).focusGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp), content = content)
 
 /** One choice of a row of equal tiles: gold edge when chosen, or [white] filled. */
 @Composable
@@ -300,7 +307,8 @@ private fun androidx.compose.foundation.layout.RowScope.Tile(
     Column(
         modifier
             .weight(1f)
-            .height(54.dp)
+            .fillMaxHeight()
+            .heightIn(min = 54.dp)
             .clip(Tokens.RadiusLg)
             .background(if (on && white) Color.White else Color.White.copy(alpha = if (focused) 0.2f else if (on) 0.1f else 0f))
             .border(
@@ -315,7 +323,9 @@ private fun androidx.compose.foundation.layout.RowScope.Tile(
             },
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
-    ) { content() }
+    ) {
+        Column(Modifier.padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) { content() }
+    }
 }
 
 /**

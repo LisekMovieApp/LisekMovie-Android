@@ -585,11 +585,12 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             resetTracks = false
         }
         lastSession = response
+        // First: a player that is already there says at once that it is buffering.
+        stalls.expectBuffering(android.os.SystemClock.elapsedRealtime())
         exo.setMediaItem(item, (response.positionSeconds * 1000).toLong().coerceAtLeast(0))
         exo.prepare()
         exo.playWhenReady = together?.follower?.opening() ?: true
         lastPosition = (response.positionSeconds * 1000).toLong()
-        stalls.expectBuffering(android.os.SystemClock.elapsedRealtime())
         startHeartbeat()
         watchStalls()
     }

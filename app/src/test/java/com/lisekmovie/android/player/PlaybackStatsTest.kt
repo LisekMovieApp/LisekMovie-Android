@@ -77,4 +77,16 @@ class PlaybackStatsTest {
         assertEquals(0f, liftFraction(-50f, 400f), 0f)
         assertEquals(0f, liftFraction(50f, 0f), 0f)
     }
+
+    @Test
+    fun `where subtitles with their own place end`() {
+        assertNull(placedMargin(-Float.MAX_VALUE, fraction = false, anchoredAtEnd = false))
+        // WebVTT without a position: the last line, and the one above it.
+        assertEquals(0f, placedMargin(-1f, fraction = false, anchoredAtEnd = false)!!, 0f)
+        assertEquals(0f, placedMargin(-2f, fraction = false, anchoredAtEnd = false)!!, 0f)
+        assertEquals(0.08f, placedMargin(0.92f, fraction = true, anchoredAtEnd = true)!!, 0.001f)
+        // At the top of the picture they stay where they are.
+        assertNull(placedMargin(0.05f, fraction = true, anchoredAtEnd = false))
+        assertNull(placedMargin(0f, fraction = false, anchoredAtEnd = false))
+    }
 }

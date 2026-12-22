@@ -222,8 +222,8 @@ private fun Notice(text: String) {
 }
 
 /**
- * The full statistics: on a phone on the left, once the controls are hidden; on a TV
- * across the top, under the title while that shows. Hidden under an open panel.
+ * The full statistics across the top: on a phone once the controls are hidden, on a TV
+ * also with them, under the title. Hidden under an open panel.
  */
 @Composable
 private fun Stats(ui: PlayerUi, shown: Boolean) {
@@ -242,7 +242,7 @@ private fun Stats(ui: PlayerUi, shown: Boolean) {
             ),
         contentAlignment = Alignment.TopStart,
     ) {
-        if (ui.isTv) TvStatsPanel(stats, Modifier.fillMaxWidth()) else StatsPanel(stats, Modifier.widthIn(max = 400.dp))
+        StatsPanel(stats, ui.isTv, Modifier.widthIn(max = 900.dp).fillMaxWidth())
     }
 }
 

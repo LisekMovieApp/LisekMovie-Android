@@ -178,8 +178,11 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
         override fun onEvents(player: Player, events: Player.Events) = refresh()
         override fun onTracksChanged(tracks: Tracks) = refreshTracks(tracks)
         override fun onCues(cueGroup: CueGroup) {
-            // Some subtitles (ASS) say where they stand; the view's own bottom margin does not move those.
-            placedCues = cueGroup.cues.any { it.line != Cue.DIMEN_UNSET && it.lineType == Cue.LINE_TYPE_FRACTION && it.line > 0.5f }
+            // Subtitles that say where they stand are not moved by the view's own bottom margin:
+            // ASS gives a part of the height, WebVTT a line counted from the bottom.
+            placedMargin = cueGroup.cues
+                .mapNotNull { placedMargin(it.line, it.lineType == Cue.LINE_TYPE_FRACTION, it.lineAnchor == Cue.ANCHOR_TYPE_END) }
+                .minOrNull()
             placeSubtitles()
         }
     }
@@ -371,7 +374,9 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
     }
 
     private var subtitlesUp = false
-    private var placedCues = false
+
+    /** How far above the bottom the subtitles on the screen place themselves; null when the view does. */
+    private var placedMargin: Float? = null
 
     /** Subtitles move up, clear of the bar, while the controls are shown. */
     fun liftSubtitles(up: Boolean) {
@@ -382,20 +387,25 @@ class PlayerUi(private val activity: ComponentActivity, val app: LisekApp) {
     private fun placeSubtitles() {
         val view = playerView.subtitleView ?: return
         val normal = SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
-        if (!subtitlesUp || view.height == 0) {
+        if (view.height == 0) return
+        val placed = placedMargin
+        if (!subtitlesUp) {
             view.setBottomPaddingFraction(normal)
-            view.translationY = 0f
+            // WebVTT lines would touch the edge of the picture.
+            view.translationY = if (placed != null) -(EDGE_MARGIN - placed).coerceAtLeast(0f) * view.height else 0f
             return
         }
         val metrics = activity.resources.displayMetrics
-        val bar = (if (isTv) TV_BAR_DP else BAR_DP) * metrics.density * activity.resources.configuration.fontScale.coerceAtLeast(1f)
+        val bar = (if (isTv) TV_BAR_DP else BAR_DP) * metrics.density *
+            // Only the times in the bar grow with the text size.
+            (1f + (activity.resources.configuration.fontScale - 1f).coerceAtLeast(0f) * 0.2f)
         // The picture can end above the edge of the screen (a wide film, a phone held upright).
         val at = IntArray(2).also(view::getLocationInWindow)
         val screen = IntArray(2).also(playerView::getLocationInWindow)
         val below = (screen[1] + playerView.height) - (at[1] - view.translationY + view.height)
         val lift = liftFraction(bar - below, view.height.toFloat())
-        view.setBottomPaddingFraction(maxOf(normal, lift))
-        view.translationY = if (placedCues) -(lift - PLACED_MARGIN).coerceAtLeast(0f) * view.height else 0f
+        view.setBottomPaddingFraction(if (placed == null) maxOf(normal, lift) else normal)
+        view.translationY = if (placed != null) -(maxOf(lift, EDGE_MARGIN) - placed).coerceAtLeast(0f) * view.height else 0f
     }
 
     // ---- remote and keyboard ---------------------------------------------------------
@@ -480,8 +490,20 @@ internal fun liftFraction(covered: Float, height: Float): Float =
 private const val BAR_DP = 112f
 private const val TV_BAR_DP = 126f
 
-/** Subtitles with their own place usually stand this far above the bottom. */
-private const val PLACED_MARGIN = 0.05f
+/** Subtitles stay at least this far above the bottom of the picture. */
+private const val EDGE_MARGIN = 0.05f
+
+/**
+ * How far above the bottom (part of the height) a subtitle with its own [line] ends; null
+ * for one in the upper half or without a place. A line that is not a [fraction] of the
+ * height is a row of text: -1 is the last one.
+ */
+internal fun placedMargin(line: Float, fraction: Boolean, anchoredAtEnd: Boolean): Float? = when {
+    line == Cue.DIMEN_UNSET -> null
+    !fraction -> if (line < 0f) 0f else null
+    line <= 0.5f -> null
+    else -> if (anchoredAtEnd) (1f - line).coerceAtLeast(0f) else 0f
+}
 
 /** Kept until the app closes, so the next film opens with the same statistics. */
 private var lastStatsLevel = StatsLevel.Off
@@ -516,10 +538,10 @@ private fun trackName(context: Context, format: Format): String =
 
 private val LAYOUTS = mapOf(1 to "1.0", 2 to "2.0", 6 to "5.1", 7 to "6.1", 8 to "7.1")
 
-/** "AC3 5.1". */
+/** "AC-3 5.1". */
 internal fun audioDetail(codec: String?, channels: Int?): String? =
     listOfNotNull(
-        codec?.takeIf { it.isNotBlank() }?.uppercase(),
+        codecName(codec),
         channels?.takeIf { it > 0 }?.let { LAYOUTS[it] ?: "${it}ch" },
     ).joinToString(" ").takeIf { it.isNotEmpty() }
 

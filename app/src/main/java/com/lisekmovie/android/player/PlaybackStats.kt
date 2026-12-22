@@ -1,5 +1,6 @@
 package com.lisekmovie.android.player
 
+import com.lisekmovie.android.ui.components.labelWidth
 import android.media.MediaCodecList
 import android.os.Build
 import androidx.compose.foundation.Canvas
@@ -225,47 +226,27 @@ internal fun StatsBar(stats: PlaybackStats, isTv: Boolean, modifier: Modifier = 
 }
 
 /**
- * The full statistics on a phone: the mode with its reasons on top, then picture,
- * sound and network one under the other.
+ * The full statistics: wide and low, in three columns, so that it ends above the
+ * subtitles. On a TV all of it is seen without scrolling, which a remote cannot do here;
+ * on a phone it scrolls when the text is set large.
  */
 @Composable
-internal fun StatsPanel(stats: PlaybackStats, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(16.dp)
+internal fun StatsPanel(stats: PlaybackStats, isTv: Boolean, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(if (isTv) 18.dp else 16.dp)
     Column(
         modifier
             .background(PanelColor, shape)
             .border(1.dp, Tokens.White10, shape)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .then(if (isTv) Modifier else Modifier.verticalScroll(rememberScrollState()))
+            .padding(horizontal = if (isTv) 20.dp else 14.dp, vertical = if (isTv) 14.dp else 10.dp),
     ) {
-        Text(stringResource(R.string.stats_title), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        Mode(stats, isTv = false)
-        stats.groups.forEach { Group(it, isTv = false) }
-        Chart(stats.history, isTv = false)
-    }
-}
-
-/**
- * The full statistics on a TV: wide and low, in three columns, so that it ends above
- * the subtitles and all of it is seen without scrolling, which a remote cannot do here.
- */
-@Composable
-internal fun TvStatsPanel(stats: PlaybackStats, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        modifier
-            .background(PanelColor, shape)
-            .border(1.dp, Tokens.White10, shape)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-    ) {
-        Mode(stats, isTv = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(Modifier.weight(1.15f)) { stats.groups.firstOrNull()?.let { Group(it, isTv = true) } }
-            Column(Modifier.weight(1f)) { stats.groups.drop(1).dropLast(1).forEach { Group(it, isTv = true) } }
+        Mode(stats, isTv)
+        Row(horizontalArrangement = Arrangement.spacedBy(if (isTv) 20.dp else 14.dp)) {
+            Column(Modifier.weight(1.15f)) { stats.groups.firstOrNull()?.let { Group(it, isTv) } }
+            Column(Modifier.weight(1f)) { stats.groups.drop(1).dropLast(1).forEach { Group(it, isTv) } }
             Column(Modifier.weight(1.15f)) {
-                stats.groups.drop(1).lastOrNull()?.let { Group(it, isTv = true) }
-                Chart(stats.history, isTv = true)
+                stats.groups.drop(1).lastOrNull()?.let { Group(it, isTv) }
+                Chart(stats.history, isTv)
             }
         }
     }
@@ -277,13 +258,13 @@ private val PanelColor = Color(0xF00E0E0E)
 @Composable
 private fun Mode(stats: PlaybackStats, isTv: Boolean) {
     val body = if (isTv) 16.sp else 14.sp
-    val small = if (isTv) 13.sp else 12.sp
+    val small = if (isTv) 13.sp else 11.sp
     Column(
         Modifier
             .fillMaxWidth()
             .background(stats.modeRating.color().copy(alpha = 0.12f), Tokens.RadiusLg)
             .border(1.dp, stats.modeRating.color().copy(alpha = 0.35f), Tokens.RadiusLg)
-            .padding(horizontal = 12.dp, vertical = if (isTv) 7.dp else 8.dp),
+            .padding(horizontal = 12.dp, vertical = if (isTv) 7.dp else 5.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Dot(stats.modeRating, if (isTv) 10 else 9)
@@ -307,15 +288,15 @@ private fun Mode(stats: PlaybackStats, isTv: Boolean) {
 @Composable
 private fun Group(group: StatsGroup, isTv: Boolean) {
     if (group.rows.isEmpty()) return
-    val body = if (isTv) 15.sp else 14.sp
-    val label = if (isTv) 14.sp else 13.sp
-    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    val body = if (isTv) 15.sp else 12.sp
+    val label = if (isTv) 14.sp else 11.sp
+    Column(Modifier.padding(top = if (isTv) 10.dp else 7.dp), verticalArrangement = Arrangement.spacedBy(if (isTv) 3.dp else 2.dp)) {
         Text(group.title, color = Tokens.Gold, fontSize = label, lineHeight = label * 1.25f, fontWeight = FontWeight.SemiBold)
         group.rows.forEach { row ->
             Row {
-                Text(row.label, color = Tokens.TextMuted, fontSize = label, lineHeight = body * 1.25f, modifier = Modifier.width(if (isTv) 100.dp else 104.dp))
+                Text(row.label, color = Tokens.TextMuted, fontSize = label, lineHeight = body * 1.25f, modifier = Modifier.width(if (isTv) 100.dp else labelWidth(82.dp)))
                 Row(Modifier.weight(1f)) {
-                    row.rating?.let { Dot(it, 8, Modifier.padding(top = 5.dp)) }
+                    row.rating?.let { Dot(it, if (isTv) 8 else 7, Modifier.padding(top = if (isTv) 5.dp else 4.dp)) }
                     Text(row.value, color = Color.White, fontSize = body, lineHeight = body * 1.25f)
                 }
             }
@@ -327,8 +308,8 @@ private fun Group(group: StatsGroup, isTv: Boolean) {
 @Composable
 private fun Chart(history: StatsHistory.Snapshot, isTv: Boolean) {
     if (history.buffer.size < 2) return
-    val small = if (isTv) 13.sp else 12.sp
-    Spacer(Modifier.height(10.dp))
+    val small = if (isTv) 13.sp else 10.sp
+    Spacer(Modifier.height(if (isTv) 10.dp else 6.dp))
     Sparkline(history, Modifier.fillMaxWidth().height(if (isTv) 44.dp else 36.dp))
     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Legend(Tokens.Gold, stringResource(R.string.stats_legend_buffer), small)
