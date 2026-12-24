@@ -314,7 +314,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
                     continue
                 }
                 val now = android.os.SystemClock.elapsedRealtime()
-                if (stalls.recent(now) >= STALLS_TO_LOWER || stalled >= LONG_STALL_MS) lowerQuality()
+                if (stalls.recent(now) >= STALLS_TO_LOWER || stalls.lasting(now) >= LONG_STALL_MS) lowerQuality()
             }
         }
     }

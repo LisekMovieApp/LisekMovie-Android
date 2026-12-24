@@ -21,6 +21,8 @@ class PlaybackStatsTest {
         stalls.buffering(15_000)
         assertNotNull(stalls.since)
         assertEquals(0, stalls.recent(15_000))
+        // Nor a reason for a lower quality, however long it takes.
+        assertEquals(0L, stalls.lasting(30_000))
         stalls.ready()
         assertNull(stalls.since)
     }
@@ -33,6 +35,7 @@ class PlaybackStatsTest {
         stalls.buffering(20_000)
         stalls.buffering(21_000)
         assertEquals(1, stalls.recent(22_000))
+        assertEquals(9_000L, stalls.lasting(29_000))
         stalls.ready()
         stalls.buffering(40_000)
         assertEquals(2, stalls.recent(41_000))

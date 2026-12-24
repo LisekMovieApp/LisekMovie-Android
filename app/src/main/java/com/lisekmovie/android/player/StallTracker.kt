@@ -36,6 +36,9 @@ internal class StallTracker(private val windowMs: Long, private val settleMs: Lo
         if (!settling) began.addLast(now)
     }
 
+    /** How long the picture has been gone in the middle of playing; 0 while a start or a seek still loads. */
+    fun lasting(now: Long): Long = since?.takeUnless { settling }?.let { now - it } ?: 0L
+
     fun paused() {
         since = null
     }
