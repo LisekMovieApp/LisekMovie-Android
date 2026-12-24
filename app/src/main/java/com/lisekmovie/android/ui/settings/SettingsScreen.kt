@@ -48,6 +48,7 @@ fun SettingsScreen(app: LisekApp, onBack: () -> Unit) {
     val updater = app.updater
     val check by settings.checkUpdates.collectAsState()
     val auto by settings.autoUpdate.collectAsState()
+    val findServers by settings.findServers.collectAsState()
     val signedIn = app.session.collectAsState().value != null
     val dimens = LocalDimens.current
     val firstFocus = remember { FocusRequester() }
@@ -81,6 +82,14 @@ fun SettingsScreen(app: LisekApp, onBack: () -> Unit) {
                     checked = check && auto,
                     enabled = check,
                 ) { settings.setAutoUpdate(!auto) }
+            }
+            item { SettingsSection(stringResource(R.string.settings_network)) }
+            item {
+                SettingsToggle(
+                    title = stringResource(R.string.settings_find_servers),
+                    hint = null,
+                    checked = findServers,
+                ) { settings.setFindServers(!findServers) }
             }
             item { SettingsSection(stringResource(R.string.settings_about)) }
             item {

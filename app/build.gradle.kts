@@ -13,8 +13,8 @@ android {
         applicationId = "com.lisekmovie.android"
         minSdk = 24
         targetSdk = 36
-        versionCode = 11
-        versionName = "0.4.5"
+        versionCode = 12
+        versionName = "0.5.0"
     }
 
     // Release signing comes only from environment variables (CI secrets, see README).
@@ -50,6 +50,8 @@ android {
             buildConfigField("boolean", "UPDATE_ALLOW_UNVERIFIED", "false")
         }
         debug {
+            // Installs next to the released app, with its own sign-in and downloads.
+            applicationIdSuffix = ".dev"
             // Debug builds may test with a release that has no SHA256SUMS (v0.1.0 has none).
             buildConfigField("boolean", "UPDATE_ALLOW_UNVERIFIED", "true")
         }
@@ -102,4 +104,5 @@ dependencies {
     implementation(libs.zxing.core)
 
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
 }

@@ -6,12 +6,14 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.util.Base64
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import androidx.core.graphics.drawable.toBitmap
 import androidx.core.net.toUri
 import androidx.tvprovider.media.tv.PreviewChannel
 import androidx.tvprovider.media.tv.PreviewChannelHelper
@@ -29,6 +31,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 import java.io.FileNotFoundException
+import java.security.SecureRandom
 
 /**
  * The app on the Android TV home screen:
@@ -47,8 +50,9 @@ import java.io.FileNotFoundException
 object TvHome {
     private const val TAG = "TvHome"
     private const val PREFS = "lisek_tv_home"
+    private const val LOGO_PX = 240
     private const val KEY_CHANNEL = "channel_id"
-    private const val KEY_CHANNEL_ITEMS = "channel_items"
+    private const val KEY_CHANNEL_ITEMS = "channel_items_2"
     private const val MAX_WATCH_NEXT = 12
     private const val MAX_CHANNEL = 10
 
@@ -60,6 +64,7 @@ object TvHome {
         withContext(Dispatchers.IO) {
             runCatching { watchNext(app, inProgress.take(MAX_WATCH_NEXT)) }.onFailure { Log.w(TAG, "Watch Next", it) }
             runCatching { channel(app, picks.filterNot { it.isCollection }.take(MAX_CHANNEL)) }.onFailure { Log.w(TAG, "channel", it) }
+            ArtworkProvider.removeOld(app)
         }
     }
 
@@ -130,16 +135,24 @@ object TvHome {
         val helper = PreviewChannelHelper(app)
         var channelId = prefs.getLong(KEY_CHANNEL, -1)
         // The app's own channels (the launcher lists no others); one is kept.
-        val own = mutableListOf<Long>()
-        app.contentResolver.query(TvContractCompat.Channels.CONTENT_URI, arrayOf(TvContractCompat.Channels._ID), null, null, null)?.use { c ->
-            while (c.moveToNext()) own += c.getLong(0)
+        val own = mutableMapOf<Long, String?>()
+        val columns = arrayOf(TvContractCompat.Channels._ID, TvContractCompat.Channels.COLUMN_DISPLAY_NAME)
+        app.contentResolver.query(TvContractCompat.Channels.CONTENT_URI, columns, null, null, null)?.use { c ->
+            while (c.moveToNext()) own[c.getLong(0)] = c.getString(1)
         }
         if (channelId !in own) channelId = -1
-        own.filter { it != channelId }.forEach { app.contentResolver.delete(TvContractCompat.buildChannelUri(it), null, null) }
+        val name = app.getString(R.string.tv_channel_name)
+        // Made by an older version, or in another language.
+        if (channelId >= 0 && own[channelId] != name) {
+            val values = ContentValues().apply { put(TvContractCompat.Channels.COLUMN_DISPLAY_NAME, name) }
+            app.contentResolver.update(TvContractCompat.buildChannelUri(channelId), values, null, null)
+        }
+        own.keys.filter { it != channelId }.forEach { app.contentResolver.delete(TvContractCompat.buildChannelUri(it), null, null) }
         if (channelId < 0) {
-            val logo = BitmapFactory.decodeResource(app.resources, R.mipmap.ic_launcher)
+            // The icon is adaptive (layers in XML), so it has to be drawn; without a logo there is no channel.
+            val logo = ContextCompat.getDrawable(app, R.mipmap.ic_launcher)?.toBitmap(LOGO_PX, LOGO_PX)
             val channel = PreviewChannel.Builder()
-                .setDisplayName(app.getString(R.string.tv_channel_name))
+                .setDisplayName(name)
                 .setAppLinkIntent(Intent(app, MainActivity::class.java))
                 .setInternalProviderId("top10")
                 .apply { if (logo != null) setLogo(logo) }
@@ -174,6 +187,10 @@ object TvHome {
 /**
  * Pictures for the TV launcher (Watch Next, the channel), which cannot sign in to the server:
  * copies of posters and backdrops in this app's cache, read-only, by name.
+ *
+ * The launcher has to be able to read them, and so can any other app that knows a name.
+ * So a name says nothing and cannot be guessed: it is a hash of the item's id with a secret
+ * of this installation ([ArtworkNames]).
  */
 class ArtworkProvider : ContentProvider() {
     override fun onCreate() = true
@@ -199,9 +216,24 @@ class ArtworkProvider : ContentProvider() {
 
         fun folder(context: Context) = File(context.cacheDir, "tv_art").apply { mkdirs() }
 
+        /** Pictures of versions before 0.4.6, named after the items; nothing links to them any more. */
+        fun removeOld(context: Context) {
+            folder(context).listFiles()?.filterNot { ArtworkNames.isName(it.nameWithoutExtension) }?.forEach { it.delete() }
+        }
+
+        /** Made once and kept, so the addresses given to the launcher stay the same. */
+        private fun secret(context: Context): ByteArray {
+            val prefs = context.getSharedPreferences("tv_art", Context.MODE_PRIVATE)
+            prefs.getString("secret", null)?.let { return Base64.decode(it, Base64.NO_WRAP) }
+            val secret = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            prefs.edit { putString("secret", Base64.encodeToString(secret, Base64.NO_WRAP)) }
+            return secret
+        }
+
         /** Downloads [path] from the signed-in server (once a day) and returns its content:// address. */
-        fun fetch(app: LisekApp, name: String, path: String): Uri? {
-            if (!NAME.matches(name)) return null
+        fun fetch(app: LisekApp, item: String, path: String): Uri? {
+            if (!NAME.matches(item)) return null
+            val name = ArtworkNames.of(secret(app), item)
             val file = File(folder(app), "$name.jpg")
             if (!file.isFile || System.currentTimeMillis() - file.lastModified() > MAX_AGE) {
                 val url = app.api.absolute(path) ?: return null

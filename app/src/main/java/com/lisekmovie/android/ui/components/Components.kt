@@ -26,7 +26,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -34,11 +36,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -52,6 +58,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.relocation.bringIntoView
 import androidx.compose.ui.res.painterResource
@@ -78,11 +85,14 @@ fun Modifier.focusCard(
     shape: Shape = Tokens.RadiusMd,
     focusScale: Float = 1.05f,
     ring: Color = Tokens.Gold,
+    /** Tells the card apart in its row; with it the card takes the focus back (see [RememberFocus]). */
+    focusId: String? = null,
 ): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) focusScale else 1f, tween(200), label = "focusScale")
     return this
+        .returnFocus(focusId)
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
@@ -174,13 +184,14 @@ fun PosterCard(
     modifier: Modifier = Modifier,
     width: Dp? = LocalDimens.current.posterWidth,
     badge: String? = null,
+    itemId: String? = null,
 ) {
     Column(if (width != null) modifier.width(width) else modifier.fillMaxWidth()) {
         Box(
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .focusCard(onClick)
+                .focusCard(onClick, focusId = itemId)
                 .background(Tokens.Surface),
         ) {
             AsyncImage(
@@ -190,6 +201,7 @@ fun PosterCard(
                 modifier = Modifier.fillMaxSize(),
             )
             if (badge != null) Badge(badge, Modifier.align(Alignment.TopStart).padding(6.dp))
+            LocalFileMarks.current.of(itemId)?.let { FileChip(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
         }
         Text(
             title,
@@ -221,11 +233,12 @@ fun LandscapeCard(
     modifier: Modifier = Modifier,
     width: Dp? = LocalDimens.current.landscapeWidth,
     badge: String? = null,
+    itemId: String? = null,
 ) {
     Box(
         (if (width != null) modifier.width(width) else modifier.fillMaxWidth())
             .aspectRatio(16f / 9f)
-            .focusCard(onClick)
+            .focusCard(onClick, focusId = itemId ?: title)
             .background(Tokens.Surface),
     ) {
         AsyncImage(model = imageUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
@@ -244,6 +257,7 @@ fun LandscapeCard(
             if (caption != null) Text(caption, style = MaterialTheme.typography.bodySmall, color = Tokens.TextBody, maxLines = 1)
         }
         if (badge != null) Badge(badge, Modifier.align(Alignment.TopStart).padding(6.dp))
+        LocalFileMarks.current.of(itemId)?.let { FileChip(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
         if (progress != null) ProgressLine(progress, Modifier.align(Alignment.BottomCenter))
     }
 }
@@ -284,7 +298,7 @@ fun Badge(text: String, modifier: Modifier = Modifier) {
 
 /** Top 10 card: poster with the gold outlined numeral overlapping on the left. */
 @Composable
-fun Top10Card(rank: Int, imageUrl: String?, title: String, onClick: () -> Unit) {
+fun Top10Card(rank: Int, imageUrl: String?, title: String, itemId: String? = null, onClick: () -> Unit) {
     val poster = LocalDimens.current.posterWidth
     Box(Modifier.width(poster + 44.dp)) {
         Text(
@@ -302,10 +316,11 @@ fun Top10Card(rank: Int, imageUrl: String?, title: String, onClick: () -> Unit) 
                 .align(Alignment.CenterEnd)
                 .width(poster)
                 .aspectRatio(2f / 3f)
-                .focusCard(onClick, focusScale = 1.04f)
+                .focusCard(onClick, focusScale = 1.04f, focusId = itemId)
                 .background(Tokens.Surface),
         ) {
             AsyncImage(model = imageUrl, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            LocalFileMarks.current.of(itemId)?.let { FileChip(it, Modifier.align(Alignment.TopEnd).padding(6.dp)) }
         }
     }
 }
@@ -318,7 +333,7 @@ fun PersonCard(imageUrl: String?, name: String, role: String?, onClick: () -> Un
             Modifier
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
-                .focusCard(onClick)
+                .focusCard(onClick, focusId = "$name/$role")
                 .background(Tokens.Surface),
             contentAlignment = Alignment.Center,
         ) {
@@ -362,6 +377,14 @@ fun Modifier.bleedTop(top: Dp): Modifier = layout { measurable, constraints ->
     }
 }
 
+/** Lets a row inside a padded page reach the page's edges, so a focused card is not cut at its sides. */
+fun Modifier.bleedSides(side: Dp): Modifier = layout { measurable, constraints ->
+    val extra = side.roundToPx()
+    val width = constraints.maxWidth + 2 * extra
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+}
+
 /** Focus anywhere inside scrolls all of this into view, so moving within it does not move the page. */
 fun Modifier.showWhole(): Modifier = this then ShowWholeElement
 
@@ -385,7 +408,7 @@ fun statusBarHeight(): Dp = WindowInsets.statusBars.asPaddingValues().calculateT
 
 /** Pill toggle (filters, letters, track choices): white when selected, as in the web panel. */
 @Composable
-fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, maxLines: Int = 1) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Text(
@@ -398,13 +421,14 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
             .padding(horizontal = 16.dp, vertical = 8.dp),
         color = if (selected) Color.Black else Tokens.TextBody,
         style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 
 /** A titled horizontal row (MediaRow / Carousel in the web panel). */
 @Composable
-fun MediaRow(title: String, content: LazyListScope.() -> Unit) {
+fun MediaRow(title: String, state: LazyListState = rememberLazyListState(), content: LazyListScope.() -> Unit) {
     val dimens = LocalDimens.current
     Column(Modifier.fillMaxWidth()) {
         Text(
@@ -413,11 +437,14 @@ fun MediaRow(title: String, content: LazyListScope.() -> Unit) {
             color = Tokens.TextPrimary,
             modifier = Modifier.padding(horizontal = dimens.pageX, vertical = 8.dp),
         )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = dimens.pageX, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (dimens.isTv) 16.dp else 8.dp),
-            content = content,
-        )
+        CompositionLocalProvider(LocalRowKey provides title) {
+            LazyRow(
+                state = state,
+                contentPadding = PaddingValues(horizontal = dimens.pageX, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (dimens.isTv) 16.dp else 8.dp),
+                content = content,
+            )
+        }
     }
 }
 
@@ -436,6 +463,10 @@ fun ErrorState(
     onServers: (() -> Unit)? = null,
     onDownloads: (() -> Unit)? = null,
 ) {
+    // With a remote: OK tries again at once.
+    val retryFocus = remember { FocusRequester() }
+    val isTv = LocalDimens.current.isTv
+    LaunchedEffect(Unit) { if (isTv) runCatching { retryFocus.requestFocus() } }
     Column(
         modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -444,7 +475,7 @@ fun ErrorState(
         Text(message, color = Tokens.Error, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LisekButton(stringResource(R.string.retry), onRetry, primary = false, icon = R.drawable.ic_refresh)
+            LisekButton(stringResource(R.string.retry), onRetry, Modifier.focusRequester(retryFocus), primary = false, icon = R.drawable.ic_refresh)
             // A server problem the user fixes on the server list (a changed certificate).
             if (onServers != null) LisekButton(stringResource(R.string.switch_server), onServers, primary = false)
         }
@@ -454,3 +485,7 @@ fun ErrorState(
         }
     }
 }
+
+/** Width of a label column that grows with the phone's text size, so long words are not broken. */
+@Composable
+fun labelWidth(normal: Dp): Dp = normal * LocalDensity.current.fontScale.coerceIn(1f, 1.6f)

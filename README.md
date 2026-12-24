@@ -36,9 +36,9 @@
 
 Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/LisekMovie-app)
 server, for phones, tablets and Android TV, in one APK. The server is the only source of
-data; the app stores only the saved servers and one session token per server.
+data; the app stores only the saved servers and the session tokens of each server.
 
-**Status:** **0.4.5**: built by CI, tested in the Android 16 phone and TV emulators (see "Testing").
+**Status:** **0.5.0**: built by CI, tested in the Android 16 phone and TV emulators (see "Testing").
 
 ## Download
 
@@ -51,7 +51,7 @@ Get `LisekMovie-x.y.z.apk` from
 
 After that the app updates itself (see "In-app updates").
 
-## What works in 0.4.5
+## What works in 0.5.0
 
 - Server list: add (IP or name, with or without port, http/https, base path), edit, delete,
   online/offline and version, "connect to the last server automatically".
@@ -78,6 +78,8 @@ After that the app updates itself (see "In-app updates").
   panels for audio, subtitles, quality, subtitle size and background, and speed, progress reports (`play`, `pause`, `seek`, heartbeat, `stop`, `ended`),
   next-episode countdown, seek-bar thumbnails (trickplay), Picture-in-Picture on phones,
   remote and media keys.
+- Watch together: a room for a film or an episode, joined by code or link; play, pause and
+  seeking are shared (needs the server's `syncplay` feature).
 - Settings: account (picture, interface language, password change, link to the
   admin panel for administrators), update check and
   download (see "In-app updates"), app version.
@@ -94,7 +96,7 @@ After that the app updates itself (see "In-app updates").
   element, overscan-safe margins, "Play Next" entries for what you are watching and a
   "LisekMovie: Top 10" home screen channel.
 
-Not yet: watch together, concerts, Quick Connect, Chromecast. See
+Not yet: concerts, Quick Connect, Chromecast. See
 `docs/UI_PARITY_ANDROID.md`.
 
 ## Build

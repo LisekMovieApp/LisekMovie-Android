@@ -14,26 +14,31 @@ import com.lisekmovie.android.download.Offline
 import com.lisekmovie.android.audio.AudioPlayer
 import com.lisekmovie.android.audio.BookPlayer
 import com.lisekmovie.android.data.AppSettings
+import com.lisekmovie.android.remote.RemoteControl
 import com.lisekmovie.android.update.Updater
 import com.lisekmovie.android.tv.TvHome
+import com.lisekmovie.android.data.FileMarks
 import com.lisekmovie.android.data.Fingerprints
 import com.lisekmovie.android.data.PinningTrust
 import okhttp3.HttpUrl
 import java.util.concurrent.ConcurrentHashMap
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.ClientInfo
+import com.lisekmovie.android.data.LoginResponse
 import com.lisekmovie.android.data.PlaybackStore
 import com.lisekmovie.android.data.ServerEntry
 import com.lisekmovie.android.data.ServerStore
 import com.lisekmovie.android.data.Session
+import com.lisekmovie.android.data.SessionAuth
+import com.lisekmovie.android.data.SessionTokens
 import com.lisekmovie.android.data.User
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -52,7 +57,9 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     lateinit var updater: Updater
         private set
 
-    /** Client for images and music streams: adds the session header for the signed-in server only. */
+    private lateinit var auth: SessionAuth
+
+    /** Client for signed-in calls, images and music: adds the session header and renews the session. */
     lateinit var mediaHttp: OkHttpClient
         private set
 
@@ -69,6 +76,16 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     /** The audiobook player, on the same ExoPlayer and media session as music. */
     private val bookLazy = lazy { BookPlayer(this) }
     val book: BookPlayer by bookLazy
+
+    /** The music that is loaded (playing or paused), or null. */
+    val openMusic: AudioPlayer? get() = if (audioLazy.isInitialized()) audio.takeIf { it.state.value.active } else null
+
+    /** The audiobook that is loaded, or null. */
+    val openBook: BookPlayer? get() = if (bookLazy.isInitialized()) book.takeIf { it.state.value.active } else null
+
+    /** Commands and messages from the administrator's panel. */
+    lateinit var remote: RemoteControl
+        private set
 
     /** Ends the music of the old session (on the main thread, where the player lives). */
     private fun stopAudio() {
@@ -111,18 +128,27 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
             deviceId = store.deviceId,
             version = BuildConfig.VERSION_NAME,
         )
+        auth = SessionAuth(
+            http = http,
+            session = { sessionState.value },
+            header = { token -> ApiClient.authorization(info, token) },
+            keeper = store,
+            onRenewed = ::sessionRenewed,
+        )
+        mediaHttp = http.newBuilder().addInterceptor(auth).build()
         api = ApiClient(
             http = http,
+            signedHttp = mediaHttp,
             info = info,
             session = { sessionState.value },
             onUnauthorized = ::sessionExpired,
         )
-        mediaHttp = http.newBuilder().addInterceptor(sessionHeader()).build()
         settings = AppSettings(this)
         updater = Updater(this, http, settings, appScope)
         updater.start()
         serversState.value = sortedServers()
         offline.start()
+        remote = RemoteControl(this).also { it.start() }
         // Connect to the last used server automatically when it still has a session.
         store.lastServerId?.let { id -> serversState.value.firstOrNull { it.id == id }?.let(::open) }
     }
@@ -130,7 +156,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     /** Opens [server] with its saved session. False when it has none: sign in first. */
     fun open(server: ServerEntry): Boolean {
         val base = server.baseUrl ?: return false
-        val token = store.token(server.id) ?: return false
+        val token = store.tokens(server.id)?.access ?: return false
         accountState.value = null
         sessionState.value = Session(server, base, token, server.username.orEmpty())
         // Warm the address-specific capability cache in parallel with Home.
@@ -159,10 +185,12 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         refreshAccount()
     }
 
-    fun signedIn(server: ServerEntry, token: String, username: String, language: String?) {
-        applyLanguage(language)
-        val updated = server.copy(username = username)
-        store.saveToken(server.id, token)
+    /** Opens the session that [login] started; [username] is what the user typed. */
+    fun signedIn(server: ServerEntry, login: LoginResponse, username: String) {
+        applyLanguage(login.user.uiLanguage)
+        val updated = server.copy(username = login.user.username.ifEmpty { username.trim() })
+        store.saveTokens(server.id, SessionTokens(login.token, login.refreshToken))
+        auth.expiresIn(login.token, login.expiresIn)
         saveServer(updated)
         open(updated)
     }
@@ -172,11 +200,16 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         applyLanguage(api.setLanguage(language).uiLanguage.ifEmpty { language })
     }
 
-    /** The server replaced the session after a password change: keep the new token. */
-    fun passwordChanged(token: String) {
+    /** The server replaced the session after a password change: keep the new tokens. */
+    fun passwordChanged(login: LoginResponse) {
         val current = sessionState.value ?: return
-        store.saveToken(current.server.id, token)
-        sessionState.value = current.copy(token = token)
+        store.saveTokens(current.server.id, SessionTokens(login.token, login.refreshToken))
+        sessionState.value = current.copy(token = login.token)
+    }
+
+    /** The session goes on with a new access token (SessionAuth has stored it). */
+    private fun sessionRenewed(serverId: String, old: String, new: String) = sessionState.update {
+        if (it?.server?.id == serverId && it.token == old) it.copy(token = new) else it
     }
 
     /** Back to the server list; the session stays saved for a quick switch back. */
@@ -190,7 +223,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     suspend fun logout() {
         val current = sessionState.value ?: return
         api.logout()
-        store.clearToken(current.server.id)
+        store.clearTokens(current.server.id)
         TvHome.clear(this)
         switchServer()
     }
@@ -199,6 +232,31 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
         store.upsert(entry)
         refreshPins()
         serversState.value = sortedServers()
+    }
+
+    // ---- file marks ("Unavailable", "Re-uploaded") -----------------------------------------
+
+    private val marksState = MutableStateFlow(FileMarks())
+
+    /** Marks of the items whose file is missing or was replaced, for the cards. */
+    val fileMarks: StateFlow<FileMarks> get() = marksState
+
+    /** The server the marks were asked from, and when (`elapsedRealtime`). */
+    private var marksAsked: Pair<String, Long>? = null
+
+    /** Loads the file marks when the ones here are older than five minutes. */
+    fun refreshFileMarks() {
+        val server = sessionState.value?.server?.id ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = marksAsked
+        if (last != null && last.first == server && now - last.second < MARKS_AGE_MS) return
+        if (last?.first != server) marksState.value = FileMarks()
+        marksAsked = server to now
+        appScope.launch {
+            runCatching { api.fileFlags() }.onSuccess {
+                if (sessionState.value?.server?.id == server) marksState.value = FileMarks(it)
+            }
+        }
     }
 
     // ---- accepted certificates (data/Tls.kt) ----------------------------------------------
@@ -252,7 +310,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
     private fun sessionExpired() {
         val current = sessionState.value ?: return
         stopAudio()
-        store.clearToken(current.server.id)
+        store.clearTokens(current.server.id)
         appScope.launch { TvHome.clear(this@LisekApp) }
         expiredServerId.value = current.server.id
         sessionState.value = null
@@ -275,18 +333,7 @@ class LisekApp : Application(), SingletonImageLoader.Factory {
             .crossfade(true)
             .build()
 
-    /**
-     * Images (`/api/media/{id}/poster` and friends) need the session. It goes in
-     * the header, never in the URL, and only to the server we are signed in to.
-     */
-    private fun sessionHeader() = Interceptor { chain ->
-        val request = chain.request()
-        val base = sessionState.value?.baseUrl
-        val auth = api.authorization()
-        if (base != null && auth != null && request.url.host == base.host && request.url.port == base.port) {
-            chain.proceed(request.newBuilder().header("Authorization", auth).build())
-        } else {
-            chain.proceed(request)
-        }
+    private companion object {
+        const val MARKS_AGE_MS = 5 * 60_000L
     }
 }

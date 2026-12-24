@@ -1,5 +1,7 @@
 package com.lisekmovie.android.ui.home
 
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,9 +21,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -32,6 +37,7 @@ import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.Audiobook
 import com.lisekmovie.android.data.Ebook
+import com.lisekmovie.android.data.FileMark
 import com.lisekmovie.android.data.HomeFeed
 import com.lisekmovie.android.data.Library
 import com.lisekmovie.android.data.MediaItem
@@ -43,6 +49,8 @@ import com.lisekmovie.android.ui.books.EbookCard
 import com.lisekmovie.android.ui.components.ErrorState
 import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.Loading
+import com.lisekmovie.android.ui.components.LocalFileMarks
+import com.lisekmovie.android.ui.components.LocalFocusMemory
 import com.lisekmovie.android.ui.components.MediaRow
 import com.lisekmovie.android.ui.components.NavKey
 import com.lisekmovie.android.ui.components.Top10Card
@@ -97,6 +105,8 @@ data class Nav(
     val read: (bookId: String, fileId: String) -> Unit = { _, _ -> },
     /** Films and episodes saved on this phone. */
     val downloads: () -> Unit = {},
+    /** Plays an item in the room [code], from [position] seconds. */
+    val watchTogether: (itemId: String, code: String, position: Double) -> Unit = { _, _, _ -> },
 )
 
 /** Home: hero, continue watching, Top 10 and the server's rows (`GET /api/home`). */
@@ -135,18 +145,46 @@ fun HomeScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
 
 @Composable
 private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
+    val marks = LocalFileMarks.current
     val dimens = LocalDimens.current
     val listState = rememberLazyListState()
     val heroFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }
     val returnToInfo = rememberSaveable { mutableStateOf(false) }
+    val memory = LocalFocusMemory.current
     LaunchedEffect(Unit) {
+        // Back from a card's page: that card takes the focus, where the page was left.
+        if (!returnToInfo.value && memory?.wanted != null) return@LaunchedEffect
+        memory?.forget()
         val target = if (dimens.isTv && returnToInfo.value) infoFocus else heroFocus
         runCatching { target.requestFocus() }
         returnToInfo.value = false
         // Focusing Play may scroll the page a little; it should open at its top.
         delay(300)
         if (listState.firstVisibleItemIndex == 0) listState.scrollToItem(0)
+    }
+    // TV: Back far down the page goes to its top first; from there it closes the app.
+    val scope = rememberCoroutineScope()
+    var onHero by remember { mutableStateOf(false) }
+    val below by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || (listState.firstVisibleItemScrollOffset > 0 && !onHero) }
+    }
+    BackHandler(enabled = dimens.isTv && below) {
+        scope.launch {
+            listState.scrollToItem(0)
+            withFrameNanos { }
+            runCatching { heroFocus.requestFocus() }
+        }
+    }
+    // A film that was just watched moves to the front of "Continue watching": the row follows it.
+    val continueRow = rememberLazyListState()
+    val newest = data.continueWatching.firstOrNull()?.id
+    var newestSeen by rememberSaveable { mutableStateOf(newest) }
+    LaunchedEffect(newest) {
+        if (newest != newestSeen) {
+            newestSeen = newest
+            continueRow.scrollToItem(0)
+        }
     }
     val slides = remember(data.feed) { heroItems(data.feed) }
     fun open(item: MediaItem) = nav.details(item.id)
@@ -168,14 +206,14 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                 if (slides.isEmpty()) {
                     if (dimens.isTv) topBar(Modifier) else Spacer(Modifier.height(top + 56.dp))
                 } else {
-                    Box(Modifier.showWhole()) {
+                    Box(Modifier.showWhole().onFocusChanged { onHero = it.hasFocus }) {
                         Hero(
                             app = app,
                             slides = slides,
                             playFocus = heroFocus,
                             infoFocus = infoFocus,
                             statusBar = top,
-                            onPlay = { if (it.isSeries) nav.details(it.id) else nav.play(it.id, false) },
+                            onPlay = { if (it.isSeries || marks.of(it.id) == FileMark.Missing) nav.details(it.id) else nav.play(it.id, false) },
                             onInfo = {
                                 returnToInfo.value = dimens.isTv
                                 nav.details(it.id)
@@ -188,7 +226,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
             }
             if (data.continueWatching.isNotEmpty()) {
                 item {
-                    MediaRow(stringResource(R.string.row_continue)) {
+                    MediaRow(stringResource(R.string.row_continue), continueRow) {
                         items(data.continueWatching, key = { it.id }) { entry ->
                             val minutes = stringResource(R.string.minutes_left, entry.minutesLeft)
                             val caption = if (entry.season != null && entry.episode != null) {
@@ -201,7 +239,8 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                                 title = entry.title,
                                 caption = caption,
                                 progress = entry.progress,
-                                onClick = { nav.play(entry.id, false) },
+                                onClick = { if (marks.of(entry.id) == FileMark.Missing) nav.details(entry.id) else nav.play(entry.id, false) },
+                                itemId = entry.id,
                             )
                         }
                     }
@@ -231,7 +270,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                     MediaRow(stringResource(title)) {
                         if (title == R.string.row_top10) {
                             itemsIndexed(rowItems, key = { _, it -> it.id }) { index, item ->
-                                Top10Card(index + 1, app.api.absolute(item.posterUrl), item.title) { open(item) }
+                                Top10Card(index + 1, app.api.absolute(item.posterUrl), item.title, item.id) { open(item) }
                             }
                         } else items(rowItems, key = { it.id }) { item ->
                             LandscapeCard(
@@ -241,6 +280,7 @@ private fun HomeContent(app: LisekApp, data: HomeData, nav: Nav) {
                                 progress = null,
                                 badge = badgeLabel(item.badge),
                                 onClick = { open(item) },
+                                itemId = item.id,
                             )
                         }
                     }

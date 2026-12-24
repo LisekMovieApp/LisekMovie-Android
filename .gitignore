@@ -13,5 +13,13 @@ captures/
 *.jks
 *.keystore
 keystore.properties
+*.key
+*.sec
+minisign.key
+*.pem
+*.p12
+*.pfx
+keys/
+klucze/
 
 *.apk

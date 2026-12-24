@@ -1,67 +1,71 @@
 package com.lisekmovie.android
 
-import com.lisekmovie.android.data.AppLanguage
-import androidx.lifecycle.lifecycleScope
+import android.app.SearchManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import android.app.SearchManager
-import android.content.Intent
-import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.lisekmovie.android.data.AppLanguage
+import com.lisekmovie.android.data.Capabilities
+import com.lisekmovie.android.player.PlayerActivity
 import com.lisekmovie.android.ui.books.AudiobookLibraryScreen
 import com.lisekmovie.android.ui.books.AudiobookScreen
-import com.lisekmovie.android.ui.books.EbookLibraryScreen
-import com.lisekmovie.android.ui.books.EbookScreen
-import com.lisekmovie.android.ui.reader.ReaderScreen
 import com.lisekmovie.android.ui.books.BookMiniPlayer
 import com.lisekmovie.android.ui.books.BookPlayerScreen
+import com.lisekmovie.android.ui.books.EbookLibraryScreen
+import com.lisekmovie.android.ui.books.EbookScreen
+import com.lisekmovie.android.ui.browse.CollectionScreen
+import com.lisekmovie.android.ui.browse.LiveTvScreen
+import com.lisekmovie.android.ui.browse.MyListScreen
+import com.lisekmovie.android.ui.browse.PersonScreen
+import com.lisekmovie.android.ui.browse.SearchScreen
+import com.lisekmovie.android.ui.components.LocalFileMarks
+import com.lisekmovie.android.ui.components.RememberFocus
+import com.lisekmovie.android.ui.details.DetailsScreen
+import com.lisekmovie.android.ui.downloads.DownloadsScreen
+import com.lisekmovie.android.ui.home.HomeScreen
+import com.lisekmovie.android.ui.home.Nav
+import com.lisekmovie.android.ui.library.LibraryScreen
 import com.lisekmovie.android.ui.music.AlbumScreen
 import com.lisekmovie.android.ui.music.ArtistScreen
 import com.lisekmovie.android.ui.music.MiniPlayer
 import com.lisekmovie.android.ui.music.MusicLibraryScreen
 import com.lisekmovie.android.ui.music.NowPlayingScreen
 import com.lisekmovie.android.ui.music.PlaylistScreen
-import com.lisekmovie.android.ui.settings.SettingsScreen
-import com.lisekmovie.android.ui.settings.DevNoticeBar
-import com.lisekmovie.android.ui.settings.UpdateBar
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
-import com.lisekmovie.android.data.Capabilities
-import com.lisekmovie.android.player.PlayerActivity
-import com.lisekmovie.android.ui.browse.CollectionScreen
-import com.lisekmovie.android.ui.browse.LiveTvScreen
-import com.lisekmovie.android.ui.browse.MyListScreen
-import com.lisekmovie.android.ui.browse.PersonScreen
-import com.lisekmovie.android.ui.browse.SearchScreen
-import com.lisekmovie.android.ui.details.DetailsScreen
-import com.lisekmovie.android.ui.downloads.DownloadsScreen
-import com.lisekmovie.android.ui.home.HomeScreen
-import com.lisekmovie.android.ui.home.Nav
-import com.lisekmovie.android.ui.library.LibraryScreen
+import com.lisekmovie.android.ui.reader.ReaderScreen
 import com.lisekmovie.android.ui.servers.EditServerScreen
 import com.lisekmovie.android.ui.servers.LoginScreen
 import com.lisekmovie.android.ui.servers.ServersScreen
+import com.lisekmovie.android.ui.settings.DevNoticeBar
+import com.lisekmovie.android.ui.settings.SettingsScreen
+import com.lisekmovie.android.ui.settings.UpdateBar
 import com.lisekmovie.android.ui.theme.LisekTheme
 import com.lisekmovie.android.ui.theme.Tokens
 import kotlinx.coroutines.launch
@@ -81,6 +85,10 @@ class MainActivity : ComponentActivity() {
                 if (AppLanguage.current(this@MainActivity) != builtLanguage) recreate()
             }
         }
+        // "Reload" from the administrator's panel: the pages load their data again.
+        val reloads = (application as LisekApp).remote.reloadRequests
+        val builtAt = reloads.value
+        lifecycleScope.launch { reloads.collect { if (it != builtAt) recreate() } }
     }
     private val app get() = application as LisekApp
 
@@ -283,9 +291,21 @@ class MainActivity : ComponentActivity() {
                 ebook = { id -> nav.navigate("ebook/$id") { launchSingleTop = true } },
                 read = { book, file -> nav.navigate("read/$book/$file") { launchSingleTop = true } },
                 downloads = { nav.navigate("downloads") { launchSingleTop = true } },
+                watchTogether = { id, code, position ->
+                    startActivity(PlayerActivity.intent(this, id, startOver = false, startAt = position, room = code))
+                },
             )
         }
         LaunchedEffect(Unit) { app.expiredServerId.value = null }
+        // "Go to the start page" from the administrator's panel.
+        val homeRequests by app.remote.homeRequests.collectAsState()
+        var homeSeen by remember { mutableIntStateOf(homeRequests) }
+        LaunchedEffect(homeRequests) {
+            if (homeRequests != homeSeen) {
+                homeSeen = homeRequests
+                actions.home()
+            }
+        }
         LaunchedEffect(pendingSearch) {
             val query = pendingSearch ?: return@LaunchedEffect
             pendingSearch = null
@@ -309,37 +329,43 @@ class MainActivity : ComponentActivity() {
         LaunchedEffect(openNowPlaying) {
             if (openNowPlaying > 0 && (app.audio.state.value.active || app.book.state.value.active)) actions.nowPlaying()
         }
-        NavHost(nav, startDestination = "home") {
-            composable("home") { HomeScreen(app, actions, resumeTick) }
-            composable("library/{id}") { entry ->
-                LibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions)
+        // Every page change is a chance to refresh the file marks (kept for five minutes).
+        val page by nav.currentBackStackEntryAsState()
+        LaunchedEffect(page, resumeTick) { app.refreshFileMarks() }
+        val marks by app.fileMarks.collectAsState()
+        CompositionLocalProvider(LocalFileMarks provides marks) {
+            NavHost(nav, startDestination = "home") {
+                composable("home") { RememberFocus { HomeScreen(app, actions, resumeTick) } }
+                composable("library/{id}") { entry ->
+                    RememberFocus { LibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                }
+                composable("details/{id}") { entry ->
+                    RememberFocus { DetailsScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                }
+                composable("search?q={q}", listOf(navArgument("q") { type = NavType.StringType; nullable = true })) { entry ->
+                    RememberFocus { SearchScreen(app, actions, entry.arguments?.getString("q").orEmpty()) }
+                }
+                composable("my-list") { RememberFocus { MyListScreen(app, actions, resumeTick) } }
+                composable("live-tv") { RememberFocus { LiveTvScreen(app, actions, resumeTick) } }
+                composable("person/{id}") { entry -> RememberFocus { PersonScreen(app, entry.arguments?.getString("id").orEmpty(), actions) } }
+                composable("collection/{id}") { entry -> RememberFocus { CollectionScreen(app, entry.arguments?.getString("id").orEmpty(), actions) } }
+                composable("settings") { SettingsRoute(onBack = { nav.popBackStack() }) }
+                composable("music/{id}") { entry -> MusicLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                composable("album/{id}") { entry -> AlbumScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                composable("artist/{id}") { entry -> ArtistScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
+                composable("playlist/{id}") { entry ->
+                    PlaylistScreen(app, entry.arguments?.getString("id").orEmpty(), actions, onDeleted = { nav.popBackStack() })
+                }
+                composable("audiobooks/{id}") { entry -> AudiobookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                composable("audiobook/{id}") { entry -> AudiobookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                composable("ebooks/{id}") { entry -> EbookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                composable("ebook/{id}") { entry -> EbookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
+                composable("read/{book}/{file}") { entry ->
+                    ReaderScreen(app, entry.arguments?.getString("book").orEmpty(), entry.arguments?.getString("file").orEmpty(), onClose = { nav.popBackStack() })
+                }
+                composable("now-playing") { NowPlayingRoute(actions, onBack = { nav.popBackStack() }) }
+                composable("downloads") { DownloadsScreen(app, onBack = { nav.popBackStack() }, resumeTick = resumeTick) }
             }
-            composable("details/{id}") { entry ->
-                DetailsScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick)
-            }
-            composable("search?q={q}", listOf(navArgument("q") { type = NavType.StringType; nullable = true })) { entry ->
-                SearchScreen(app, actions, entry.arguments?.getString("q").orEmpty())
-            }
-            composable("my-list") { MyListScreen(app, actions, resumeTick) }
-            composable("live-tv") { LiveTvScreen(app, actions, resumeTick) }
-            composable("person/{id}") { entry -> PersonScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("collection/{id}") { entry -> CollectionScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("settings") { SettingsRoute(onBack = { nav.popBackStack() }) }
-            composable("music/{id}") { entry -> MusicLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("album/{id}") { entry -> AlbumScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("artist/{id}") { entry -> ArtistScreen(app, entry.arguments?.getString("id").orEmpty(), actions) }
-            composable("playlist/{id}") { entry ->
-                PlaylistScreen(app, entry.arguments?.getString("id").orEmpty(), actions, onDeleted = { nav.popBackStack() })
-            }
-            composable("audiobooks/{id}") { entry -> AudiobookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
-            composable("audiobook/{id}") { entry -> AudiobookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
-            composable("ebooks/{id}") { entry -> EbookLibraryScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
-            composable("ebook/{id}") { entry -> EbookScreen(app, entry.arguments?.getString("id").orEmpty(), actions, resumeTick) }
-            composable("read/{book}/{file}") { entry ->
-                ReaderScreen(app, entry.arguments?.getString("book").orEmpty(), entry.arguments?.getString("file").orEmpty(), onClose = { nav.popBackStack() })
-            }
-            composable("now-playing") { NowPlayingRoute(actions, onBack = { nav.popBackStack() }) }
-            composable("downloads") { DownloadsScreen(app, onBack = { nav.popBackStack() }, resumeTick = resumeTick) }
         }
     }
 

@@ -36,7 +36,15 @@ import com.lisekmovie.android.data.Addresses
 import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.CertificateIssue
 import com.lisekmovie.android.data.Fingerprints
+import com.lisekmovie.android.data.FoundServer
 import com.lisekmovie.android.data.Health
+import com.lisekmovie.android.data.ServerFinder
+import com.lisekmovie.android.data.withServer
+import com.lisekmovie.android.ui.components.focusCard
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
@@ -44,9 +52,9 @@ import okhttp3.HttpUrl
 import com.lisekmovie.android.data.ServerEntry
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
-import com.lisekmovie.android.ui.errorMessage
 import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -64,6 +72,7 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
     var error by remember { mutableStateOf<String?>(null) }
     // The server's certificate needs the user's decision (self-signed, or changed since accepted).
     var certificate by remember { mutableStateOf<Pair<HttpUrl, CertificateIssue>?>(null) }
+    val findServers by app.settings.findServers.collectAsState()
     val scope = rememberCoroutineScope()
     val dimens = LocalDimens.current
     val focus = remember { FocusRequester() }
@@ -127,7 +136,7 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
                             // Kept only for a certificate the user accepted for this address.
                             certSha256 = app.pinFor(url),
                         )
-                        if (existing != null && existing.url != key) app.store.clearToken(existing.id)
+                        if (existing != null && existing.url != key) app.store.clearTokens(existing.id)
                         app.saveServer(entry)
                         onSaved(entry)
                     } catch (e: ApiException) {
@@ -208,8 +217,49 @@ fun EditServerScreen(app: LisekApp, serverId: String?, onSaved: (ServerEntry) ->
                     onCancel = { certificate = null },
                 )
             }
+            if (existing == null && findServers) {
+                FoundServers(app, enabled = !busy) { found ->
+                    // The same way in as a typed address: http and certificate rules included.
+                    address = Addresses.key(found.address)
+                    if (name.isBlank()) name = found.name
+                    save()
+                }
+            }
             if (!dimens.isTv) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { buttons() }
+            }
+        }
+    }
+}
+
+/** Servers that answered on the local network, looked for while the page is visible. */
+@Composable
+private fun FoundServers(app: LisekApp, enabled: Boolean, onPick: (FoundServer) -> Unit) {
+    var found by remember { mutableStateOf(emptyList<FoundServer>()) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // A noisy network must not make the app ask addresses without end.
+            ServerFinder(app).announcements().take(50).collect { announcement ->
+                launch { announcement.check(app.api::hello)?.let { found = found.withServer(it) } }
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(stringResource(R.string.servers_found_title), style = MaterialTheme.typography.titleSmall, color = Tokens.TextBody)
+        if (found.isEmpty()) {
+            Text(stringResource(R.string.servers_found_none), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted)
+        }
+        found.forEach { server ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .focusCard({ if (enabled) onPick(server) }, shape = Tokens.RadiusLg, focusScale = 1.02f)
+                    .background(Tokens.Surface)
+                    .padding(16.dp),
+            ) {
+                Text(server.name, style = MaterialTheme.typography.bodyLarge, color = Tokens.TextPrimary)
+                Text(Addresses.key(server.address), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted)
             }
         }
     }
@@ -254,6 +304,3 @@ private fun CertificatePrompt(issue: CertificateIssue, onTrust: () -> Unit, onCa
         }
     }
 }
-
-/** Kept here so errorMessage stays the single mapping for login errors. */
-internal fun loginError(e: Throwable) = errorMessage(e)

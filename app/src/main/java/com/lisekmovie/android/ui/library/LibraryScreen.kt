@@ -4,11 +4,14 @@ package com.lisekmovie.android.ui.library
 
 import android.content.Context
 import android.widget.Toast
-import androidx.core.content.edit
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.edit
 import com.lisekmovie.android.data.LibraryRow
+import com.lisekmovie.android.ui.components.LocalRowKey
+import com.lisekmovie.android.ui.components.bleedSides
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -197,15 +198,6 @@ fun LibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
     val state by vm.state.collectAsState()
     val dimens = LocalDimens.current
     val grid = rememberLazyGridState()
-    // Coming back from details puts the D-pad focus on the poster that was opened.
-    var opened by rememberSaveable { mutableStateOf<String?>(null) }
-    val openedFocus = remember { FocusRequester() }
-    val openedShown = remember(state.items, opened) {
-        opened != null && state.items.any { it.id == opened }
-    }
-    LaunchedEffect(openedShown) {
-        if (openedShown) runCatching { openedFocus.requestFocus() }
-    }
 
     // Load the next page when the last row comes into view.
     val nearEnd by remember {
@@ -314,12 +306,9 @@ fun LibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
                     imageUrl = app.api.absolute(item.posterUrl),
                     title = item.title,
                     subtitle = item.year?.toString(),
-                    onClick = {
-                        opened = item.id
-                        nav.details(item.id)
-                    },
-                    modifier = if (item.id == opened) Modifier.focusRequester(openedFocus) else Modifier,
+                    onClick = { nav.details(item.id) },
                     width = null, // fills the grid cell
+                    itemId = item.id,
                 )
             }
             if (state.loading) {
@@ -354,17 +343,24 @@ private fun LibraryRows(app: LisekApp, rows: Map<LibraryRow, List<MediaItem>>, n
             ),
             style = MaterialTheme.typography.titleMedium,
             color = Tokens.TextPrimary,
-            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+            modifier = Modifier.padding(top = 16.dp),
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(if (dimens.isTv) 16.dp else 8.dp)) {
-            lazyItems(items, key = { it.id }) { item ->
-                LandscapeCard(
-                    imageUrl = app.api.absolute(item.backdropUrl.ifBlank { item.posterUrl }),
-                    title = item.title,
-                    caption = item.year?.toString(),
-                    progress = null,
-                    onClick = { if (item.isCollection) nav.collection(item.id) else nav.details(item.id) },
-                )
+        CompositionLocalProvider(LocalRowKey provides row.name) {
+            LazyRow(
+                modifier = Modifier.bleedSides(dimens.pageX),
+                contentPadding = PaddingValues(horizontal = dimens.pageX, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (dimens.isTv) 16.dp else 8.dp),
+            ) {
+                lazyItems(items, key = { it.id }) { item ->
+                    LandscapeCard(
+                        imageUrl = app.api.absolute(item.backdropUrl.ifBlank { item.posterUrl }),
+                        title = item.title,
+                        caption = item.year?.toString(),
+                        progress = null,
+                        onClick = { if (item.isCollection) nav.collection(item.id) else nav.details(item.id) },
+                        itemId = item.id,
+                    )
+                }
             }
         }
     }

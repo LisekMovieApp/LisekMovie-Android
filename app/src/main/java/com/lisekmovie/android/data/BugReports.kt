@@ -91,6 +91,8 @@ data class BugReportCreated(
 @Serializable
 data class ClientHello(
     val product: String? = null,
+    @SerialName("server_id") val serverId: String? = null,
+    @SerialName("server_name") val serverName: String? = null,
     val features: List<String> = emptyList(),
     @SerialName("image_variants") val imageVariants: List<Int> = emptyList(),
 )

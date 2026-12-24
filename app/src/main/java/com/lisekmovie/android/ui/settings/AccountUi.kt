@@ -24,6 +24,10 @@ import com.lisekmovie.android.R
 import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.LoginResponse
+import com.lisekmovie.android.ui.Message
+import com.lisekmovie.android.ui.limitMessage
+import com.lisekmovie.android.ui.secondsLeft
+import com.lisekmovie.android.ui.text
 import com.lisekmovie.android.ui.components.ChoiceChip
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
@@ -34,13 +38,13 @@ import kotlinx.coroutines.launch
 const val MIN_PASSWORD_LENGTH = 8
 
 /** The message for a failed password change. */
-fun passwordError(e: Throwable): Int = when ((e as? ApiException)?.code) {
-    "incorrect_current_password" -> R.string.password_wrong_current
-    "password_must_differ" -> R.string.password_must_differ
-    "invalid_password" -> R.string.password_too_short
-    "too_many_attempts" -> R.string.error_too_many_attempts
-    "connect" -> R.string.error_connect
-    else -> R.string.error_generic
+fun passwordError(e: Throwable): Message = when ((e as? ApiException)?.code) {
+    "incorrect_current_password" -> Message(R.string.password_wrong_current)
+    "password_must_differ" -> Message(R.string.password_must_differ)
+    "invalid_password" -> Message(R.string.password_too_short)
+    "too_many_attempts" -> limitMessage(e)
+    "connect" -> Message(R.string.error_connect)
+    else -> Message(R.string.error_generic)
 }
 
 /**
@@ -59,15 +63,17 @@ fun PasswordForm(
     var new by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Int?>(null) }
+    var error by remember { mutableStateOf<Message?>(null) }
     val scope = rememberCoroutineScope()
+    // Too many attempts: no new try until the countdown on the screen ends.
+    val wait = error.secondsLeft()
 
     fun send() {
-        if (busy) return
+        if (busy || wait > 0) return
         error = when {
-            askCurrent && current.isEmpty() -> R.string.password_current_required
-            new.isEmpty() || new != repeat -> R.string.password_mismatch
-            new.length < MIN_PASSWORD_LENGTH -> R.string.password_too_short
+            askCurrent && current.isEmpty() -> Message(R.string.password_current_required)
+            new.isEmpty() || new != repeat -> Message(R.string.password_mismatch)
+            new.length < MIN_PASSWORD_LENGTH -> Message(R.string.password_too_short)
             else -> null
         }
         if (error != null) return
@@ -102,9 +108,9 @@ fun PasswordForm(
             onDone = ::send,
         )
         Text(stringResource(R.string.password_hint, MIN_PASSWORD_LENGTH), style = MaterialTheme.typography.bodySmall, color = Tokens.TextMuted)
-        error?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium, color = Tokens.Error) }
+        error?.takeIf { it.until == null || wait > 0 }?.let { Text(it.text(), style = MaterialTheme.typography.bodyMedium, color = Tokens.Error) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LisekButton(stringResource(R.string.password_save), onClick = ::send, enabled = !busy)
+            LisekButton(stringResource(R.string.password_save), onClick = ::send, enabled = !busy && wait == 0L)
             if (onCancel != null) LisekButton(stringResource(R.string.cancel), onClick = onCancel, primary = false, enabled = !busy)
         }
     }
@@ -142,7 +148,7 @@ fun AccountSection(app: LisekApp, firstModifier: Modifier = Modifier) {
                 askCurrent = true,
                 submit = { current, new -> app.api.changePassword(current, new) },
                 onDone = {
-                    app.passwordChanged(it.token)
+                    app.passwordChanged(it)
                     changing = false
                     changed = true
                 },

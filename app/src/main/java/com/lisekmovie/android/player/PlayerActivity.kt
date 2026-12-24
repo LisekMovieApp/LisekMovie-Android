@@ -25,12 +25,16 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
+import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.Capabilities
 import com.lisekmovie.android.data.NextEpisode
@@ -39,6 +43,7 @@ import com.lisekmovie.android.data.PlaybackProgress
 import com.lisekmovie.android.data.StartRequest
 import com.lisekmovie.android.data.StartResponse
 import com.lisekmovie.android.data.isTemporary
+import com.lisekmovie.android.remote.VideoScreen
 import com.lisekmovie.android.ui.errorMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -62,7 +67,9 @@ internal const val NEXT_UP_SECONDS = 10
  * given to the player.
  */
 @OptIn(UnstableApi::class)
-class PlayerActivity : ComponentActivity() {
+class PlayerActivity : ComponentActivity(), VideoScreen {
+    override val videoPlayer: Player? get() = player
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLanguage.wrap(newBase))
     }
@@ -107,21 +114,32 @@ class PlayerActivity : ComponentActivity() {
     /** The viewer picked a quality here: no automatic changes. */
     private var qualityLocked = false
 
+    /** The server gave no lower quality of this video: the original plays instead of [chosenQuality]. */
+    private var originalOnly = false
+
+    /** Streams in a row that broke before their first picture, and whether this one showed one. */
+    private var deadStarts = 0
+    private var shown = false
+
     /** The last session and where it was, to start again after the stream broke. */
     private var lastSession: StartResponse? = null
     private var lastPosition = 0L
     private var reconnect: Job? = null
 
-    /** Stalls: when recent ones began, the one going on, and when buffering is expected. */
-    private val stalls = ArrayDeque<Long>()
-    private var stallSince: Long? = null
-    private var settledFrom = 0L
+    private val stalls = StallTracker(STALL_WINDOW_MS, SETTLE_MS)
     private var stallWatch: Job? = null
 
     /** For the statistics. */
     private var decoderName: String? = null
     private var bandwidth = 0L
     private val history = StatsHistory()
+
+    /** Stream address and the size of the file behind it, when the server says it. */
+    @Volatile
+    private var streamBytes: Pair<String, Long>? = null
+
+    /** Set when watching together. */
+    private var together: WatchTogether? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -147,6 +165,7 @@ class PlayerActivity : ComponentActivity() {
         val itemId = intent.getStringExtra(EXTRA_ITEM_ID) ?: return finish()
         if (intent.hasExtra(EXTRA_AUDIO)) audioIndex = intent.getIntExtra(EXTRA_AUDIO, 0)
         subtitlePick = intent.getStringExtra(EXTRA_SUBTITLE)
+        intent.getStringExtra(EXTRA_ROOM)?.let { code -> together = WatchTogether(this, app, ui, code) { player } }
         val startAt = if (intent.hasExtra(EXTRA_START_AT)) intent.getDoubleExtra(EXTRA_START_AT, 0.0) else null
         start(itemId, startOver = intent.getBooleanExtra(EXTRA_START_OVER, false), startAt = startAt)
     }
@@ -198,13 +217,16 @@ class PlayerActivity : ComponentActivity() {
         heartbeat?.cancel()
         if (itemId == null) stopUnplayed(old.copy(positionSeconds = at ?: 0.0))
         session = null
-        stallSince = null
         stalls.clear()
         player?.stop()
+        // The connection is fine, the server's stream was not: this is still the start.
+        val stillStarting = !shown && (originalOnly || (deadStarts > 0 && quality != Quality.Original))
         reconnect = lifecycleScope.launch {
             for (attempt in 1..RECONNECT_ATTEMPTS) {
-                ui.reconnecting = getString(R.string.player_reconnecting) to
-                    getString(R.string.player_reconnect_attempt, attempt, RECONNECT_ATTEMPTS)
+                if (attempt > 1 || !stillStarting) {
+                    ui.reconnecting = getString(R.string.player_reconnecting) to
+                        getString(R.string.player_reconnect_attempt, attempt, RECONNECT_ATTEMPTS)
+                }
                 val wait = RECONNECT_DELAYS[minOf(attempt - 1, RECONNECT_DELAYS.size - 1)] * 1000L
                 // Sooner when the network comes back.
                 kotlinx.coroutines.withTimeoutOrNull(wait) {
@@ -223,7 +245,11 @@ class PlayerActivity : ComponentActivity() {
                 session = response
                 showSession(response)
                 play(response)
-                ui.showNotice(getString(R.string.player_reconnected))
+                if (originalOnly) {
+                    ui.showNotice(getString(R.string.player_original_only))
+                } else if (!stillStarting) {
+                    ui.showNotice(getString(R.string.player_reconnected))
+                }
                 return@launch
             }
             ui.reconnecting = null
@@ -237,7 +263,14 @@ class PlayerActivity : ComponentActivity() {
      */
     private suspend fun startSession(itemId: String, request: StartRequest): StartResponse? =
         withContext(NonCancellable) {
-            val response = app.api.startPlayback(itemId, request)
+            val response = try {
+                app.api.startPlayback(itemId, request)
+            } catch (e: ApiException) {
+                if (e.code != "transcode_limit_exceeded" || quality == Quality.Original) throw e
+                // Too large for the server to convert.
+                playOriginal()
+                app.api.startPlayback(itemId, request.copy(maxHeight = null, maxBitrateKbps = null))
+            }
             if (isFinishing || isDestroyed || finished) {
                 stopUnplayed(response)
                 null
@@ -255,6 +288,15 @@ class PlayerActivity : ComponentActivity() {
         subtitle = subtitlePick?.takeIf { it.isNotEmpty() },
     )
 
+    /** No lower quality of this video: the original from now on. The viewer's choice stays for the next one. */
+    private fun playOriginal() {
+        quality = Quality.Original
+        originalOnly = true
+        deadStarts = 0
+        ui.quality = quality
+        ui.showNotice(getString(R.string.player_original_only))
+    }
+
     /** Notes stalls and acts on them once a second while a session plays. */
     private fun watchStalls() {
         stallWatch?.cancel()
@@ -265,35 +307,30 @@ class PlayerActivity : ComponentActivity() {
                 if (session != null && p.playbackState == Player.STATE_READY) lastPosition = p.currentPosition.coerceAtLeast(0L)
                 onBuffering(p.playbackState == Player.STATE_BUFFERING)
                 history.add(p.totalBufferedDuration / 1000f, bandwidth.toFloat())
-                val since = stallSince ?: continue
+                val since = stalls.since ?: continue
                 val stalled = android.os.SystemClock.elapsedRealtime() - since
                 if (stalled >= DEAD_STALL_MS) {
                     beginReconnect()
                     continue
                 }
                 val now = android.os.SystemClock.elapsedRealtime()
-                while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
-                if (stalls.size >= STALLS_TO_LOWER || stalled >= LONG_STALL_MS) lowerQuality()
+                if (stalls.recent(now) >= STALLS_TO_LOWER || stalls.lasting(now) >= LONG_STALL_MS) lowerQuality()
             }
         }
     }
 
     private fun onBuffering(buffering: Boolean) {
         val p = player ?: return
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (!buffering || !p.playWhenReady || session == null) {
-            stallSince = null
-            return
+        when {
+            p.playbackState == Player.STATE_READY -> stalls.ready()
+            !buffering || !p.playWhenReady || session == null -> stalls.paused()
+            else -> stalls.buffering(android.os.SystemClock.elapsedRealtime())
         }
-        if (stallSince != null || now - settledFrom < SETTLE_MS) return
-        stallSince = now
-        while (stalls.isNotEmpty() && now - stalls.first() > STALL_WINDOW_MS) stalls.removeFirst()
-        stalls.addLast(now)
     }
 
     /** One step down after stalls, unless the viewer picked the quality here. */
     private fun lowerQuality() {
-        if (qualityLocked || session == null) return
+        if (qualityLocked || originalOnly || session == null) return
         val offered = Quality.offered(session?.sourceHeight)
         val lower = offered.dropWhile { it != quality }.drop(1).firstOrNull() ?: return
         if ((lower.maxHeight ?: Int.MAX_VALUE) < Quality.P480.maxHeight!!) return
@@ -312,7 +349,7 @@ class PlayerActivity : ComponentActivity() {
         sourceVideoLoading = true
         lifecycleScope.launch {
             val label = runCatching { app.api.itemDetails(itemId).video?.label }.getOrNull()?.takeIf { it.isNotBlank() }
-            sourceVideo = itemId to label
+            sourceVideo = itemId to label?.let(::spelledCodecs)
             sourceVideoLoading = false
         }
     }
@@ -331,11 +368,12 @@ class PlayerActivity : ComponentActivity() {
 
         // Picture: the file, what arrives, how it is decoded and how smoothly.
         val picture = mutableListOf<StatsRow>()
+        val lowered = quality != chosenQuality && !originalOnly
         val qualityLabel = if (quality == Quality.Original) getString(R.string.quality_original) else quality.id
         picture += StatsRow(
             getString(R.string.stream_quality),
-            if (quality != chosenQuality) "$qualityLabel (${getString(R.string.stats_lowered)})" else qualityLabel,
-            if (quality != chosenQuality) Rating.Warn else null,
+            if (lowered) "$qualityLabel (${getString(R.string.stats_lowered)})" else qualityLabel,
+            if (lowered) Rating.Warn else null,
         )
         sourceVideo?.takeIf { it.first == s.itemId }?.second?.let { picture += StatsRow(getString(R.string.stats_source), it) }
         val videoFormat = p?.videoFormat
@@ -359,7 +397,12 @@ class PlayerActivity : ComponentActivity() {
         }
         arriving?.let { picture += StatsRow(getString(R.string.stats_arriving), it) }
         val videoBitrate = videoFormat?.bitrate?.takeIf { it > 0 }
-        videoBitrate?.let { picture += StatsRow(getString(R.string.stats_bitrate), "%.1f Mb/s".format(it / 1e6)) }
+        // A file played as it is has no bitrate of its own: its size over its length, sound included.
+        val average = streamBytes?.takeIf { it.first == s.streamUrl }?.second?.let { averageBitrate(it, s.durationSeconds) }
+        when {
+            videoBitrate != null -> picture += StatsRow(getString(R.string.stats_bitrate), "%.1f Mb/s".format(videoBitrate / 1e6))
+            average != null -> picture += StatsRow(getString(R.string.stats_bitrate), getString(R.string.stats_average, "%.1f".format(average / 1e6)))
+        }
         decoderName?.let { name ->
             val kind = decoderKind(name)
             picture += if (kind.hardware) {
@@ -417,7 +460,7 @@ class PlayerActivity : ComponentActivity() {
             },
         )
         if (bandwidth > 0) {
-            val needed = videoBitrate?.toDouble()
+            val needed = (videoBitrate?.toLong() ?: average)?.toDouble()
             network += StatsRow(
                 getString(R.string.stats_network),
                 "%.1f Mb/s".format(bandwidth / 1e6) + (needed?.let { " " + getString(R.string.stats_needed, "%.0f".format(maxOf(1.0, it / 1e6))) } ?: ""),
@@ -430,7 +473,7 @@ class PlayerActivity : ComponentActivity() {
             )
         }
         val now = android.os.SystemClock.elapsedRealtime()
-        val recentStalls = stalls.count { now - it <= STALL_WINDOW_MS }
+        val recentStalls = stalls.recent(now)
         network += StatsRow(
             getString(R.string.stats_stalls),
             resources.getQuantityString(R.plurals.stats_stalls_value, recentStalls, recentStalls),
@@ -465,7 +508,7 @@ class PlayerActivity : ComponentActivity() {
                 StatsGroup(getString(R.string.stats_group_network), network),
             ),
             summary = summary,
-            history = history.snapshot(stalls, now),
+            history = history.snapshot(stalls.times, now),
         )
     }
 
@@ -516,6 +559,8 @@ class PlayerActivity : ComponentActivity() {
             if (shownItem != response.itemId) return@launch
             if (item.title.isNotBlank()) ui.title = item.title
             ui.subtitle = episodeLabel(item.season, item.episode) ?: item.year?.toString()
+            // A room plays one film or episode.
+            if (together != null) return@launch
             // Episodes can come back without season and episode numbers: ask the server anyway
             // (a film gives no next episode).
             val following = runCatching { app.api.nextEpisode(response.itemId) }.getOrNull() ?: return@launch
@@ -529,6 +574,7 @@ class PlayerActivity : ComponentActivity() {
         if (season != null && episode != null) getString(R.string.episode_short, season, episode) else null
 
     private fun play(response: StartResponse) {
+        shown = false
         val url = app.api.absolute(response.streamUrl) ?: return fail()
         val subtitles = response.subtitleTracks
             .filter { it.external && !it.url.isNullOrBlank() }
@@ -552,7 +598,7 @@ class PlayerActivity : ComponentActivity() {
             .build()
 
         val exo = player ?: ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(app.http)))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(app.http).setTransferListener(sizes)))
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 /* handleAudioFocus = */ true,
@@ -571,15 +617,31 @@ class PlayerActivity : ComponentActivity() {
             applyPlaybackPrefs(exo, response)
             resetTracks = false
         }
+        lastSession = response
+        // First: a player that is already there says at once that it is buffering.
+        stalls.expectBuffering(android.os.SystemClock.elapsedRealtime())
         exo.setMediaItem(item, (response.positionSeconds * 1000).toLong().coerceAtLeast(0))
         exo.prepare()
-        exo.playWhenReady = true
-        lastSession = response
+        exo.playWhenReady = together?.follower?.opening() ?: true
         lastPosition = (response.positionSeconds * 1000).toLong()
-        settledFrom = android.os.SystemClock.elapsedRealtime()
-        stallSince = null
         startHeartbeat()
         watchStalls()
+    }
+
+    /** Reads the file's size from the first answer of a stream played as it is. */
+    private val sizes = object : TransferListener {
+        override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+
+        override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+            val playing = lastSession?.takeIf { !it.hls }?.streamUrl ?: return
+            if (streamBytes?.first == playing || dataSpec.uri.toString() != app.api.absolute(playing)) return
+            val range = source.responseHeaders.entries.firstOrNull { it.key.equals("Content-Range", ignoreCase = true) }?.value?.firstOrNull()
+            totalFromRange(range)?.let { streamBytes = playing to it }
+        }
+
+        override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) = Unit
+
+        override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
     }
 
     private val analytics = object : AnalyticsListener {
@@ -608,17 +670,26 @@ class PlayerActivity : ComponentActivity() {
             if (p.playbackState == Player.STATE_READY) report(if (isPlaying) "play" else "pause")
         }
 
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            together?.follower?.playingChanged(playWhenReady)
+        }
+
         override fun onPositionDiscontinuity(old: Player.PositionInfo, new: Player.PositionInfo, reason: Int) {
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
-                settledFrom = android.os.SystemClock.elapsedRealtime()
-                stallSince = null
+                stalls.expectBuffering(android.os.SystemClock.elapsedRealtime())
                 lastPosition = new.positionMs
                 report("seek")
+                together?.follower?.moved(new.positionMs / 1000.0)
             }
         }
 
         override fun onPlaybackStateChanged(state: Int) {
             onBuffering(state == Player.STATE_BUFFERING)
+            if (state == Player.STATE_READY) {
+                shown = true
+                deadStarts = 0
+                together?.follower?.ready()
+            }
             if (state == Player.STATE_ENDED) onEnded()
         }
 
@@ -629,6 +700,8 @@ class PlayerActivity : ComponentActivity() {
             if (isPermanentDecoderFailure(error.errorCode)) {
                 failDecoder()
             } else {
+                if (!shown) deadStarts++
+                if (givesNoPicture(deadStarts, quality)) playOriginal()
                 beginReconnect()
             }
         }
@@ -680,6 +753,12 @@ class PlayerActivity : ComponentActivity() {
                     0 -> DEFAULT_HEARTBEAT
                     else -> ack.nextReportSeconds.coerceIn(5, 60)
                 }
+            }.onFailure { error ->
+                // The server ended this session (it restarted, or the item was removed). Ask for
+                // a new one; when the item is gone, that answer closes the player.
+                if (event == "heartbeat" && (error as? ApiException)?.status == 404) {
+                    lifecycleScope.launch { if (session?.sessionId == s.sessionId) beginReconnect() }
+                }
             }
             onDone?.let { lifecycleScope.launch { it() } }
         }
@@ -703,6 +782,7 @@ class PlayerActivity : ComponentActivity() {
         report("ended")
         session = null
         heartbeat?.cancel()
+        if (together != null) return finish()
         lifecycleScope.launch {
             val following = next ?: runCatching { app.api.nextEpisode(ended.itemId) }.getOrNull()
             if (following == null || isFinishing) return@launch finish()
@@ -746,6 +826,11 @@ class PlayerActivity : ComponentActivity() {
         audioIndex = null
         subtitlePick = null
         resetTracks = true
+        if (originalOnly) {
+            originalOnly = false
+            quality = chosenQuality
+        }
+        deadStarts = 0
         start(following.id, startOver = false)
     }
 
@@ -762,12 +847,16 @@ class PlayerActivity : ComponentActivity() {
     }
 
     private fun changeQuality(chosen: Quality) {
-        if (chosen == quality) return
-        quality = chosen
+        // Also when it plays already, because the app went to it by itself:
+        // the pick is what the next videos start with.
         chosenQuality = chosen
         qualityLocked = true
-        ui.quality = chosen
+        originalOnly = false
         Quality.save(this, chosen)
+        if (chosen == quality) return
+        quality = chosen
+        deadStarts = 0
+        ui.quality = chosen
         restart()
     }
 
@@ -778,7 +867,6 @@ class PlayerActivity : ComponentActivity() {
         heartbeat?.cancel()
         report("stop")
         session = null
-        stallSince = null
         stalls.clear()
         player?.stop()
         start(s.itemId, startOver = false, startAt = position)
@@ -821,6 +909,8 @@ class PlayerActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        // Pausing below is for this screen only, not for the others in the room.
+        together?.follower?.away()
         // Leaving the screen (not PiP): pause and save the position.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N || !isInPictureInPictureMode) player?.pause()
         if (isFinishing) release()
@@ -878,6 +968,7 @@ class PlayerActivity : ComponentActivity() {
         private const val EXTRA_START_AT = "start_at"
         private const val EXTRA_AUDIO = "audio"
         private const val EXTRA_SUBTITLE = "subtitle"
+        private const val EXTRA_ROOM = "room"
 
         /** [audio] and [subtitle] come from the details page's picker ("" = subtitles off). */
         fun intent(
@@ -887,6 +978,8 @@ class PlayerActivity : ComponentActivity() {
             startAt: Double? = null,
             audio: Int? = null,
             subtitle: String? = null,
+            /** The code of the room to watch in. */
+            room: String? = null,
         ): Intent =
             Intent(context, PlayerActivity::class.java)
                 .putExtra(EXTRA_ITEM_ID, itemId)
@@ -895,6 +988,7 @@ class PlayerActivity : ComponentActivity() {
                     if (startAt != null) putExtra(EXTRA_START_AT, startAt)
                     if (audio != null) putExtra(EXTRA_AUDIO, audio)
                     if (subtitle != null) putExtra(EXTRA_SUBTITLE, subtitle)
+                    if (room != null) putExtra(EXTRA_ROOM, room)
                 }
     }
 }

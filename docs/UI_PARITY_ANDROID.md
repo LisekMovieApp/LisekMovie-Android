@@ -21,7 +21,7 @@ Screens, endpoints and status in 0.4.0. Web routes and components: LisekMovie-De
 | Audiobooks | `/api/audiobooks/*` | done: grid with filters, chapters, bookmarks, speed, skips, background playback, progress |
 | E-books and comics | `/api/ebooks/*` | done: library, book page, EPUB / FB2 / HTML / text reader, comics, saved place, bookmarks, notes and EPUB highlights (a TV remote cannot select text, so TV shows highlights but does not add them); PDF and others in the system viewer |
 | Profile | `/api/auth/me`, `PUT /api/users/me/language`, `POST /api/auth/password`, `/api/users/me/avatar` | done: interface language, password change, picture (changed on phones only) |
-| Watch together | `/api/syncplay/*` | later (also later on desktop) |
+| Watch together | `/api/syncplay/*` | done: room from a film, episode or series page (code, link, QR on a TV), join by code or link from the account menu, shared play/pause/seek |
 | Concerts | `/api/concerts/*` | later (also later on desktop) |
 | Admin | | link to the web admin panel for administrators (phones); the panel itself is out of scope |
 

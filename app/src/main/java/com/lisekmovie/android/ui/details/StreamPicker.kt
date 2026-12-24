@@ -1,13 +1,13 @@
 package com.lisekmovie.android.ui.details
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -28,6 +28,7 @@ import com.lisekmovie.android.data.ItemDetails
 import com.lisekmovie.android.player.label
 import com.lisekmovie.android.ui.components.ChoiceChip
 import com.lisekmovie.android.ui.components.LisekButton
+import com.lisekmovie.android.ui.components.labelWidth
 import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
 
@@ -68,7 +69,7 @@ fun StreamPicker(
                 Options {
                     ChoiceChip(auto, audio == null, { onAudio(null); open = null })
                     details.audioTracks.forEach { track ->
-                        ChoiceChip(track.label(context), audio == track.index, { onAudio(track.index); open = null })
+                        ChoiceChip(track.label(context), audio == track.index, { onAudio(track.index); open = null }, maxLines = 2)
                     }
                 }
             }
@@ -89,7 +90,7 @@ fun StreamPicker(
                     ChoiceChip(auto, subtitle == null, { onSubtitle(null); open = null })
                     ChoiceChip(off, subtitle == "", { onSubtitle(""); open = null })
                     details.subtitleTracks.forEach { track ->
-                        ChoiceChip(track.label(context), subtitle == track.id, { onSubtitle(track.id); open = null })
+                        ChoiceChip(track.label(context), subtitle == track.id, { onSubtitle(track.id); open = null }, maxLines = 2)
                     }
                 }
             }
@@ -100,7 +101,7 @@ fun StreamPicker(
 @Composable
 private fun PickerRow(label: String, content: @Composable () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(96.dp))
+        Text(label, color = Tokens.TextMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(labelWidth(96.dp)))
         content()
     }
 }
@@ -111,6 +112,6 @@ private fun Options(content: @Composable () -> Unit) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.padding(start = 96.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = if (LocalDimens.current.isTv) 96.dp else 0.dp, bottom = 4.dp),
     ) { content() }
 }

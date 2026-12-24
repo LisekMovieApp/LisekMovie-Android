@@ -34,4 +34,22 @@ class AddressesTest {
         assertFalse(Addresses.hasExplicitPort("host/path:8096"))
         assertTrue(Addresses.candidates("").isEmpty())
     }
+
+    @Test
+    fun plainHttpOnlyInPrivateNetworks() {
+        val allowed = listOf(
+            "192.168.1.20", "10.0.0.5", "172.16.0.1", "172.31.255.254", "169.254.1.1", "127.0.0.1",
+            "100.64.0.1", "100.127.255.254", "[fd00::1]", "[fe80::1]", "[::1]",
+            "localhost", "nas", "nas.local", "nas.lan", "nas.home.arpa", "NAS.LOCAL",
+        )
+        for (host in allowed) assertTrue(host, Addresses.cleartextAllowed(Addresses.normalize("http://$host:8096")!!))
+        val refused = listOf(
+            "8.8.8.8", "172.15.0.1", "172.32.0.1", "192.169.1.1", "100.63.0.1", "100.128.0.1", "11.0.0.1",
+            "[2001:db8::1]", "movies.example.com", "nas.local.example.com", "10.0.0.5.example.com",
+        )
+        for (host in refused) {
+            assertFalse(host, Addresses.cleartextAllowed(Addresses.normalize("http://$host:8096")!!))
+            assertTrue(host, Addresses.cleartextAllowed(Addresses.normalize("https://$host")!!))
+        }
+    }
 }

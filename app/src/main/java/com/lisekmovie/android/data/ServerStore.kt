@@ -14,11 +14,11 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Saved servers and one session token per server, in the app's private
+ * Saved servers and the session tokens of each server, in the app's private
  * storage. Tokens are encrypted with an AES key from the Android Keystore,
  * so the stored file alone does not reveal them. Passwords are never stored.
  */
-class ServerStore(context: Context) {
+class ServerStore(context: Context) : TokenKeeper {
     private val prefs = context.getSharedPreferences("servers", Context.MODE_PRIVATE)
     private val listSerializer = ListSerializer(ServerEntry.serializer())
 
@@ -49,17 +49,32 @@ class ServerStore(context: Context) {
 
     fun remove(id: String) {
         saveServers(servers().filterNot { it.id == id })
-        clearToken(id)
+        clearTokens(id)
         if (lastServerId == id) lastServerId = null
     }
 
-    fun token(serverId: String): String? =
-        prefs.getString(KEY_TOKEN + serverId, null)?.let { runCatching { decrypt(it) }.getOrNull() }
+    override fun tokens(serverId: String): SessionTokens? =
+        sealed(KEY_TOKEN + serverId)?.let { SessionTokens(it, sealed(KEY_REFRESH + serverId)) }
 
-    fun saveToken(serverId: String, token: String) =
-        prefs.edit { putString(KEY_TOKEN + serverId, encrypt(token)) }
+    // Written to the disk before this returns: the server has already ended the old tokens.
+    override fun saveTokens(serverId: String, tokens: SessionTokens) = prefs.edit(commit = true) {
+        putString(KEY_TOKEN + serverId, encrypt(tokens.access))
+        if (tokens.refresh != null) {
+            putString(KEY_REFRESH + serverId, encrypt(tokens.refresh))
+        } else {
+            remove(KEY_REFRESH + serverId)
+        }
+    }
 
-    fun clearToken(serverId: String) = prefs.edit { remove(KEY_TOKEN + serverId) }
+    override fun dropRefreshToken(serverId: String) = prefs.edit(commit = true) { remove(KEY_REFRESH + serverId) }
+
+    fun clearTokens(serverId: String) = prefs.edit {
+        remove(KEY_TOKEN + serverId)
+        remove(KEY_REFRESH + serverId)
+    }
+
+    private fun sealed(key: String): String? =
+        prefs.getString(key, null)?.let { runCatching { decrypt(it) }.getOrNull() }
 
     fun hasToken(serverId: String): Boolean = prefs.contains(KEY_TOKEN + serverId)
 
@@ -102,5 +117,6 @@ class ServerStore(context: Context) {
         const val KEY_LIST = "list"
         const val KEY_LAST = "last_server"
         const val KEY_TOKEN = "token_"
+        const val KEY_REFRESH = "refresh_"
     }
 }

@@ -13,10 +13,12 @@
 
     <string name="error_invalid_credentials">Wrong username or password.</string>
     <string name="error_too_many_attempts">Too many attempts. Try again later.</string>
+    <string name="error_too_many_attempts_wait">Too many attempts. Try again in %1$s.</string>
+    <string name="error_file_unavailable">This title is temporarily unavailable.</string>
     <string name="error_server_not_ready">The server is not set up yet. Finish the setup in the web panel.</string>
     <string name="error_not_lisek">This address does not answer like a LisekMovie server.</string>
     <string name="error_connect">Cannot connect to the server. Check the address and your network.</string>
-    <string name="error_password_change">This account must change its password. Do it in the web panel, then sign in here.</string>
+    <string name="error_password_change">This account must change its password. Sign out and sign in again to set a new one.</string>
     <string name="error_generic">Something went wrong. Try again.</string>
 
     <string name="nav_home">Home</string>
@@ -56,6 +58,11 @@
 
     <string name="servers_title">Your servers</string>
     <string name="servers_empty">Add the address of your LisekMovie server to start.</string>
+    <string name="remote_message">Message from the administrator</string>
+    <string name="remote_warning">Warning from the administrator</string>
+    <string name="remote_ok">OK</string>
+    <string name="servers_found_title">Found on your network</string>
+    <string name="servers_found_none">Looking for servers… If none shows up, type the address.</string>
     <string name="add_server">Add server</string>
     <string name="edit_server">Edit server</string>
     <string name="delete_server">Delete server</string>
@@ -151,6 +158,8 @@
 
     <string name="back">Back</string>
     <string name="settings_title">Settings</string>
+    <string name="settings_network">Local network</string>
+    <string name="settings_find_servers">Look for servers on the local network</string>
     <string name="settings_updates">Updates</string>
     <string name="settings_check_updates">Check for updates at start</string>
     <string name="settings_auto_update">Download updates automatically</string>
@@ -312,7 +321,7 @@
     <string name="ebooks_last_page">Last page</string>
 <string name="search_voice">Search by voice</string>
     <string name="search_voice_prompt">Say a title, an actor or a series</string>
-    <string name="tv_channel_name">LisekMovie: Top 10</string>
+    <string name="tv_channel_name">Top 10</string>
 <string name="error_certificate_untrusted">The server\'s certificate is not trusted. Edit the server to check its fingerprint and accept it.</string>
     <string name="error_certificate_changed">The server\'s certificate has changed since you accepted it. Edit the server to check the new one.</string>
     <string name="cert_untrusted_title">This server\'s certificate is not trusted</string>
@@ -354,6 +363,7 @@
     <string name="avatar_remove">Remove picture</string>
     <string name="avatar_too_large">The picture is too large (max 10 MB).</string>
     <string name="avatar_invalid">This file is not a supported picture.</string>
+    <string name="games_open">Games in the browser</string>
     <string name="admin_panel">Admin panel</string>
     <string name="ebooks_annotations">Bookmarks and notes</string>
     <string name="ebooks_add_bookmark">Add bookmark</string>
@@ -430,14 +440,16 @@
     <string name="player_reconnecting">Lost the connection to the server. Reconnecting…</string>
     <string name="player_reconnect_attempt">Attempt %1$d of %2$d</string>
     <string name="player_reconnected">Connection is back, playback continues.</string>
+    <string name="error_transcode_limit">This video exceeds the conversion limits set by the server\'s administrator.</string>
+    <string name="player_original_only">The server cannot lower the quality of this video. Playing the original.</string>
     <string name="player_quality_lowered">Slow connection: quality lowered to %1$s. Change it in the player settings.</string>
     <string name="stats_title">Playback statistics</string>
-    <string name="stats_close">Info: hide</string>
+    <string name="stats_close">Back: hide</string>
     <string name="stats_direct">Direct play</string>
-    <string name="stats_remux">Remux (new container only)</string>
+    <string name="stats_remux">Not converted (only repackaged)</string>
     <string name="stats_transcode">Transcoding on the server</string>
     <string name="stats_short_direct">Direct</string>
-    <string name="stats_short_remux">Remux</string>
+    <string name="stats_short_remux">Not converted</string>
     <string name="stats_short_transcode">Transcoding</string>
     <string name="stats_short_buffer">buffer %1$s s</string>
     <string name="stats_short_dropped">dropped %1$s</string>
@@ -449,6 +461,7 @@
     <string name="stats_arriving">Arriving</string>
     <string name="stats_sdr_from_hdr">SDR (from HDR)</string>
     <string name="stats_bitrate">Bitrate</string>
+    <string name="stats_average">about %1$s Mb/s</string>
     <string name="stats_decoder">Decoding</string>
     <string name="stats_hardware">hardware</string>
     <string name="stats_software">software (CPU)</string>
@@ -491,4 +504,36 @@
     <string name="code_expired">The code expired. Try again.</string>
     <string name="code_unsupported">This server does not support signing in with a code. Update the server or use the password.</string>
     <string name="player_decoder_failed">This device could not decode the video. Try a lower quality or a different audio track.</string>
+    <!-- File state: missing or replaced -->
+    <string name="file_missing">Unavailable</string>
+    <string name="file_reuploaded">Re-uploaded</string>
+    <string name="file_play_unavailable">File unavailable, cannot be played</string>
+    <string name="file_missing_note">The server cannot find the file on disk. Playback comes back on its own once the file returns.</string>
+    <string name="file_resolution">Resolution</string>
+    <string name="file_size">Size</string>
+    <string name="file_codec">Codec</string>
+    <string name="file_length">Length</string>
+    <!-- Watching together -->
+    <string name="together_title">Watch together</string>
+    <string name="together_watch">Watch with others</string>
+    <string name="together_menu">Join a room</string>
+    <string name="together_opening">Opening a room…</string>
+    <string name="together_share">Send this link (or the code) to the people you want to watch with:</string>
+    <string name="together_send">Send link</string>
+    <string name="together_copied">Link copied</string>
+    <string name="together_how">Everyone who joins sees the same moment: play, pause and seeking are shared. Each viewer needs their own account.</string>
+    <string name="together_start">Start watching</string>
+    <string name="together_ask_code">Type the room code, or paste the link somebody sent you:</string>
+    <string name="together_code">Room code</string>
+    <string name="together_join">Join</string>
+    <string name="together_room">Room %1$s</string>
+    <string name="together_connecting">Connecting to the room…</string>
+    <string name="together_played">%1$s resumed</string>
+    <string name="together_paused">%1$s paused</string>
+    <string name="together_moved">%1$s jumped</string>
+    <string name="together_not_found">This room does not exist any more.</string>
+    <string name="together_full">This room is full.</string>
+    <string name="together_sign_in">Sign in again to join.</string>
+    <string name="together_too_many">Too many rooms are open on the server. Try again later.</string>
+    <string name="together_wrong_code">A room code has six letters and digits.</string>
 </resources>

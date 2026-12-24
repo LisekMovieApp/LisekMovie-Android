@@ -1,5 +1,6 @@
 package com.lisekmovie.android.ui.browse
 
+import com.lisekmovie.android.ui.components.LocalFocusMemory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +46,7 @@ import coil3.compose.AsyncImage
 import com.lisekmovie.android.LisekApp
 import com.lisekmovie.android.R
 import com.lisekmovie.android.data.Collection
+import com.lisekmovie.android.data.FileMark
 import com.lisekmovie.android.data.Library
 import com.lisekmovie.android.data.Person
 import com.lisekmovie.android.data.WatchState
@@ -54,6 +56,7 @@ import com.lisekmovie.android.ui.components.ErrorState
 import com.lisekmovie.android.ui.components.LandscapeCard
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.Loading
+import com.lisekmovie.android.ui.components.LocalFileMarks
 import com.lisekmovie.android.ui.components.MediaRow
 import com.lisekmovie.android.ui.components.NavKey
 import com.lisekmovie.android.ui.components.PosterCard
@@ -84,6 +87,7 @@ private enum class ListFilter(val label: Int) {
  */
 @Composable
 fun MyListScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
+    val marks = LocalFileMarks.current
     val dimens = LocalDimens.current
     val libraries = rememberLibraries(app)
     val load = rememberLoad("my-list", resumeTick) { app.api.watchList() }
@@ -134,8 +138,9 @@ fun MyListScreen(app: LisekApp, nav: Nav, resumeTick: Int) {
                             title = entry.title,
                             caption = listCaption(entry, filter == ListFilter.Continue),
                             progress = if (filter == ListFilter.Continue) entry.progress else null,
-                            onClick = { if (filter == ListFilter.Continue) nav.play(entry.id, false) else nav.details(entry.id) },
+                            onClick = { if (filter == ListFilter.Continue && marks.of(entry.id) != FileMark.Missing) nav.play(entry.id, false) else nav.details(entry.id) },
                             width = null, // fills the grid cell
+                            itemId = entry.id,
                         )
                     }
                 }
@@ -176,7 +181,9 @@ private fun PersonContent(app: LisekApp, person: Person, nav: Nav) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val movies = person.filmography.filter { !it.item.isSeries }
     val series = person.filmography.filter { it.item.isSeries }
-    LaunchedEffect(Unit) { runCatching { firstFocus.requestFocus() } }
+    // Coming back, the card that was opened takes the focus.
+    val memory = LocalFocusMemory.current
+    LaunchedEffect(Unit) { if (memory?.wanted == null) runCatching { firstFocus.requestFocus() } }
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dimens.rowGap / 2)) {
         item {
             Row(
@@ -228,6 +235,7 @@ private fun PersonContent(app: LisekApp, person: Person, nav: Nav) {
                             credit.character?.takeIf { it.isNotBlank() } ?: credit.item.year?.toString(),
                             { nav.details(credit.item.id) },
                             modifier = if (credit === list.first() && list === (movies.ifEmpty { series })) Modifier.focusRequester(firstFocus) else Modifier,
+                            itemId = credit.item.id,
                         )
                     }
                 }
@@ -263,7 +271,9 @@ fun CollectionScreen(app: LisekApp, collectionId: String, nav: Nav) {
 private fun CollectionContent(app: LisekApp, collection: Collection, nav: Nav) {
     val dimens = LocalDimens.current
     val playFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { playFocus.requestFocus() } }
+    // Coming back, the card that was opened takes the focus.
+    val memory = LocalFocusMemory.current
+    LaunchedEffect(Unit) { if (memory?.wanted == null) runCatching { playFocus.requestFocus() } }
     val years = listOfNotNull(collection.firstYear, collection.lastYear).distinct().joinToString("–")
     LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(dimens.rowGap / 2)) {
         item {
@@ -295,7 +305,7 @@ private fun CollectionContent(app: LisekApp, collection: Collection, nav: Nav) {
         item {
             MediaRow(stringResource(R.string.collection_films_title)) {
                 items(collection.items, key = { it.id }) { item ->
-                    PosterCard(app.api.absolute(item.posterUrl), item.title, item.year?.toString(), { nav.details(item.id) })
+                    PosterCard(app.api.absolute(item.posterUrl), item.title, item.year?.toString(), { nav.details(item.id) }, itemId = item.id)
                 }
             }
         }

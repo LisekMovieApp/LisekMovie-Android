@@ -1,5 +1,8 @@
 package com.lisekmovie.android.player
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -141,18 +144,20 @@ internal fun PlayerControls(ui: PlayerUi, onBack: () -> Unit) {
     }
     LaunchedEffect(shown) { ui.liftSubtitles(shown) }
 
-    // Back: the panel first, then (with a remote) the controls, then the player.
-    BackHandler(enabled = menu != null || ui.nextCard != null || (ui.isTv && ui.visible && ui.playing)) {
+    // Back: the panel first, then the full statistics, then (with a remote) the controls, then the player.
+    val fullStats = ui.statsLevel == StatsLevel.Full
+    BackHandler(enabled = menu != null || ui.nextCard != null || fullStats || (ui.isTv && ui.visible && ui.playing)) {
         when {
             menu != null -> ui.open(null)
             ui.nextCard != null -> ui.onNextDismiss()
+            fullStats -> ui.hideStats()
             else -> ui.hide()
         }
     }
 
     Box(Modifier.fillMaxSize()) {
         TouchSurface(ui)
-        if (ui.buffering && ui.pending == null) Buffering()
+        if (ui.buffering && ui.pending == null && ui.reconnecting == null) Buffering()
         JumpHint(ui)
         AnimatedVisibility(shown, enter = fadeIn(), exit = fadeOut()) { Controls(ui, onBack) }
         AnimatedVisibility(menu != null && shown, enter = fadeIn(), exit = fadeOut()) {
@@ -190,7 +195,9 @@ private fun Reconnecting(title: String, attempt: String) {
  */
 @Composable
 private fun TopMessages(ui: PlayerUi, shown: Boolean, modifier: Modifier) {
-    val stats = ui.stats?.takeIf { ui.statsLevel == StatsLevel.Bar && ui.menu == null }
+    // On a phone the full panel would lie over the buttons: while those show, its summary stands in.
+    val bar = ui.statsLevel == StatsLevel.Bar || (ui.statsLevel == StatsLevel.Full && shown && !ui.isTv)
+    val stats = ui.stats?.takeIf { bar && ui.menu == null }
     if (stats == null && ui.notice == null) return
     Column(
         modifier
@@ -218,13 +225,14 @@ private fun Notice(text: String) {
 }
 
 /**
- * The full statistics. A phone keeps them on the left, clear of the title and the
- * timeline while those show; a TV on the right, larger. Hidden under an open panel.
+ * The full statistics across the top: on a phone once the controls are hidden, on a TV
+ * also with them, under the title. Hidden under an open panel.
  */
 @Composable
 private fun Stats(ui: PlayerUi, shown: Boolean) {
     val stats = ui.stats ?: return
     if (ui.statsLevel != StatsLevel.Full || ui.menu != null || ui.reconnecting != null) return
+    if (shown && !ui.isTv) return
     Box(
         Modifier
             .fillMaxSize()
@@ -232,12 +240,16 @@ private fun Stats(ui: PlayerUi, shown: Boolean) {
             .padding(
                 start = if (ui.isTv) 48.dp else 24.dp,
                 end = if (ui.isTv) 48.dp else 24.dp,
-                top = if (shown) (if (ui.isTv) 100.dp else 80.dp) else (if (ui.isTv) 27.dp else 12.dp),
-                bottom = if (shown) (if (ui.isTv) 150.dp else 120.dp) else (if (ui.isTv) 27.dp else 12.dp),
+                top = if (shown) 92.dp else if (ui.isTv) 27.dp else 12.dp,
+                bottom = if (ui.isTv) 27.dp else 12.dp,
             ),
-        contentAlignment = if (ui.isTv) Alignment.TopEnd else Alignment.TopStart,
+        contentAlignment = Alignment.TopStart,
     ) {
-        StatsPanel(stats, ui.isTv, Modifier.widthIn(max = if (ui.isTv) 640.dp else 400.dp))
+        // Three columns have no room for the largest text of a phone; a little larger still fits.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.15f))) {
+            StatsPanel(stats, ui.isTv, Modifier.widthIn(max = 900.dp).fillMaxWidth())
+        }
     }
 }
 
@@ -255,7 +267,8 @@ private fun TouchSurface(ui: PlayerUi) {
                     return@detectTapGestures
                 }
                 lastTap = now to side
-                if (ui.visible && ui.playing) ui.hide() else ui.show()
+                // Paused with the full statistics on: a tap clears the way for them.
+                if (ui.visible && (ui.playing || ui.statsLevel == StatsLevel.Full)) ui.hide() else ui.show()
             }
         },
     )
@@ -320,10 +333,11 @@ private fun Controls(ui: PlayerUi, onBack: () -> Unit) {
             verticalAlignment = Alignment.Top,
         ) {
             ControlButton(R.drawable.ic_back, stringResource(R.string.back), onBack)
-            Column(Modifier.padding(start = 8.dp, top = 8.dp)) {
+            Column(Modifier.weight(1f).padding(start = 8.dp, top = 8.dp)) {
                 Text(ui.title, color = Color.White, fontSize = if (ui.isTv) 24.sp else 20.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 ui.subtitle?.let { Text(it, color = Tokens.TextSecondary, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            ui.room?.let { RoomPill(ui, it) }
         }
 
         if (!ui.isTv) {
@@ -398,6 +412,31 @@ private fun Controls(ui: PlayerUi, onBack: () -> Unit) {
     }
 }
 
+/** The room and how many are in it; on a touch screen a tap copies its link. */
+@Composable
+private fun RoomPill(ui: PlayerUi, room: RoomBadge) {
+    val copy = room.onCopy?.takeIf { !ui.isTv }
+    Row(
+        Modifier
+            .padding(start = 16.dp, top = 6.dp)
+            .clip(CircleShape)
+            .background(Color(0x8C000000))
+            .then(if (copy != null) Modifier.clickable(onClick = copy) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_users),
+            contentDescription = room.members?.joinToString(", "),
+            tint = if (room.failed) Tokens.Error else if (room.members == null) Tokens.TextMuted else Tokens.Gold,
+            modifier = Modifier.size(18.dp),
+        )
+        val count = room.members?.let { "${it.size}  " }.orEmpty()
+        Text(count + room.label, color = Color.White, fontSize = if (ui.isTv) 16.sp else 14.sp, maxLines = 1)
+    }
+}
+
 /** A bare white icon in a round touch area; gold with a ring when focused, gold when [on]. */
 @Composable
 internal fun ControlButton(
@@ -438,7 +477,9 @@ private fun PlayButton(ui: PlayerUi, modifier: Modifier, size: Dp) = ControlButt
 @Composable
 private fun JumpButton(@DrawableRes icon: Int, label: String, onClick: () -> Unit, size: Dp) =
     ControlButton(icon, label, onClick, size = size) {
-        Text("10", color = Color.White, fontSize = (size.value * 0.17f).sp, lineHeight = (size.value * 0.17f).sp, fontWeight = FontWeight.Bold)
+        // Part of the icon: it does not grow with the text size.
+        val text = with(LocalDensity.current) { (size * 0.17f).toSp() }
+        Text("10", color = Color.White, fontSize = text, lineHeight = text, fontWeight = FontWeight.Bold)
     }
 
 /**

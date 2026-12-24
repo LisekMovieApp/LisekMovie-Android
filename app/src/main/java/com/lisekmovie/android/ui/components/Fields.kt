@@ -124,6 +124,9 @@ fun LisekTextField(
                     if (event.type == KeyEventType.KeyDown) focusManager.moveFocus(vertical)
                     true
                 }
+                // To a button beside the field; a password has no letters to go back to.
+                event.key == Key.DirectionRight && (!editing || password) ->
+                    event.type == KeyEventType.KeyDown && focusManager.moveFocus(FocusDirection.Right)
                 // Enter on a hardware keyboard acts like the keyboard's action key: next field,
                 // or submit (Done/Go). Without this it did nothing in a single-line field.
                 editing && enter -> {

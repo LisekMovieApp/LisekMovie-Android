@@ -12,6 +12,12 @@ class PlaybackRecoveryTest {
         assertFalse(isPermanentDecoderFailure(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT))
     }
 
+    @Test fun onlyALowerQualityIsGivenUp() {
+        assertFalse(givesNoPicture(1, Quality.P720))
+        assertTrue(givesNoPicture(2, Quality.P720))
+        assertFalse(givesNoPicture(9, Quality.Original))
+    }
+
     @Test fun truncatedPlaylistDoesNotCountAsCompleted() {
         assertTrue(endedEarly(90_000, 3600.0, 90_000))
         assertFalse(endedEarly(3_595_000, 3600.0, 3_600_000))
