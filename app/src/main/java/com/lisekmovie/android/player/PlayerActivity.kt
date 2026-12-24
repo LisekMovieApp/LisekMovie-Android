@@ -847,14 +847,16 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
     }
 
     private fun changeQuality(chosen: Quality) {
-        if (chosen == quality) return
-        quality = chosen
+        // Also when it plays already, because the app went to it by itself:
+        // the pick is what the next videos start with.
         chosenQuality = chosen
         qualityLocked = true
         originalOnly = false
+        Quality.save(this, chosen)
+        if (chosen == quality) return
+        quality = chosen
         deadStarts = 0
         ui.quality = chosen
-        Quality.save(this, chosen)
         restart()
     }
 
