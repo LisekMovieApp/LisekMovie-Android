@@ -114,6 +114,13 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
     /** The viewer picked a quality here: no automatic changes. */
     private var qualityLocked = false
 
+    /** The server gave no lower quality of this video: the original plays instead of [chosenQuality]. */
+    private var originalOnly = false
+
+    /** Streams in a row that broke before their first picture, and whether this one showed one. */
+    private var deadStarts = 0
+    private var shown = false
+
     /** The last session and where it was, to start again after the stream broke. */
     private var lastSession: StartResponse? = null
     private var lastPosition = 0L
@@ -234,7 +241,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
                 session = response
                 showSession(response)
                 play(response)
-                ui.showNotice(getString(R.string.player_reconnected))
+                ui.showNotice(getString(if (originalOnly) R.string.player_original_only else R.string.player_reconnected))
                 return@launch
             }
             ui.reconnecting = null
@@ -248,7 +255,14 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
      */
     private suspend fun startSession(itemId: String, request: StartRequest): StartResponse? =
         withContext(NonCancellable) {
-            val response = app.api.startPlayback(itemId, request)
+            val response = try {
+                app.api.startPlayback(itemId, request)
+            } catch (e: ApiException) {
+                if (e.code != "transcode_limit_exceeded" || quality == Quality.Original) throw e
+                // Too large for the server to convert.
+                playOriginal()
+                app.api.startPlayback(itemId, request.copy(maxHeight = null, maxBitrateKbps = null))
+            }
             if (isFinishing || isDestroyed || finished) {
                 stopUnplayed(response)
                 null
@@ -265,6 +279,15 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         maxBitrateKbps = quality.maxBitrateKbps,
         subtitle = subtitlePick?.takeIf { it.isNotEmpty() },
     )
+
+    /** No lower quality of this video: the original from now on. The viewer's choice stays for the next one. */
+    private fun playOriginal() {
+        quality = Quality.Original
+        originalOnly = true
+        deadStarts = 0
+        ui.quality = quality
+        ui.showNotice(getString(R.string.player_original_only))
+    }
 
     /** Notes stalls and acts on them once a second while a session plays. */
     private fun watchStalls() {
@@ -299,7 +322,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
 
     /** One step down after stalls, unless the viewer picked the quality here. */
     private fun lowerQuality() {
-        if (qualityLocked || session == null) return
+        if (qualityLocked || originalOnly || session == null) return
         val offered = Quality.offered(session?.sourceHeight)
         val lower = offered.dropWhile { it != quality }.drop(1).firstOrNull() ?: return
         if ((lower.maxHeight ?: Int.MAX_VALUE) < Quality.P480.maxHeight!!) return
@@ -337,11 +360,12 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
 
         // Picture: the file, what arrives, how it is decoded and how smoothly.
         val picture = mutableListOf<StatsRow>()
+        val lowered = quality != chosenQuality && !originalOnly
         val qualityLabel = if (quality == Quality.Original) getString(R.string.quality_original) else quality.id
         picture += StatsRow(
             getString(R.string.stream_quality),
-            if (quality != chosenQuality) "$qualityLabel (${getString(R.string.stats_lowered)})" else qualityLabel,
-            if (quality != chosenQuality) Rating.Warn else null,
+            if (lowered) "$qualityLabel (${getString(R.string.stats_lowered)})" else qualityLabel,
+            if (lowered) Rating.Warn else null,
         )
         sourceVideo?.takeIf { it.first == s.itemId }?.second?.let { picture += StatsRow(getString(R.string.stats_source), it) }
         val videoFormat = p?.videoFormat
@@ -542,6 +566,7 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         if (season != null && episode != null) getString(R.string.episode_short, season, episode) else null
 
     private fun play(response: StartResponse) {
+        shown = false
         val url = app.api.absolute(response.streamUrl) ?: return fail()
         val subtitles = response.subtitleTracks
             .filter { it.external && !it.url.isNullOrBlank() }
@@ -652,7 +677,11 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
 
         override fun onPlaybackStateChanged(state: Int) {
             onBuffering(state == Player.STATE_BUFFERING)
-            if (state == Player.STATE_READY) together?.follower?.ready()
+            if (state == Player.STATE_READY) {
+                shown = true
+                deadStarts = 0
+                together?.follower?.ready()
+            }
             if (state == Player.STATE_ENDED) onEnded()
         }
 
@@ -663,6 +692,8 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
             if (isPermanentDecoderFailure(error.errorCode)) {
                 failDecoder()
             } else {
+                if (!shown) deadStarts++
+                if (givesNoPicture(deadStarts, quality)) playOriginal()
                 beginReconnect()
             }
         }
@@ -787,6 +818,11 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         audioIndex = null
         subtitlePick = null
         resetTracks = true
+        if (originalOnly) {
+            originalOnly = false
+            quality = chosenQuality
+        }
+        deadStarts = 0
         start(following.id, startOver = false)
     }
 
@@ -807,6 +843,8 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         quality = chosen
         chosenQuality = chosen
         qualityLocked = true
+        originalOnly = false
+        deadStarts = 0
         ui.quality = chosen
         Quality.save(this, chosen)
         restart()

@@ -40,6 +40,12 @@ enum class Quality(val id: String, val maxHeight: Int?, val maxBitrateKbps: Int?
     }
 }
 
+/**
+ * Whether a lower quality is no use: the server opened it twice and it broke each time before
+ * the first picture (seen with E-AC-3 sound).
+ */
+internal fun givesNoPicture(deadStarts: Int, quality: Quality): Boolean = deadStarts >= 2 && quality != Quality.Original
+
 /** "Polski", from an ISO code; null for none or "und". */
 fun languageName(context: Context, code: String?): String? = code?.takeIf { it.isNotBlank() && it != "und" }?.let {
     // The app's language, not the phone's: Android puts the default locale back at will.

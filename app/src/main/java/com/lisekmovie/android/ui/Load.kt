@@ -117,6 +117,7 @@ fun errorMessage(error: Throwable): Int {
             null -> R.string.error_connect
         }
         e.code == "transcode_capacity_reached" -> R.string.error_server_busy
+        e.code == "transcode_limit_exceeded" -> R.string.error_transcode_limit
         e.code == "media_file_unavailable" -> R.string.error_file_unavailable
         e.code == "invalid_credentials" -> R.string.error_invalid_credentials
         e.status == 429 || e.code == "account_locked" -> R.string.error_too_many_attempts

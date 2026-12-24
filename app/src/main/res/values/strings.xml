@@ -440,6 +440,8 @@
     <string name="player_reconnecting">Lost the connection to the server. Reconnecting…</string>
     <string name="player_reconnect_attempt">Attempt %1$d of %2$d</string>
     <string name="player_reconnected">Connection is back, playback continues.</string>
+    <string name="error_transcode_limit">This video exceeds the conversion limits set by the server\'s administrator.</string>
+    <string name="player_original_only">The server cannot lower the quality of this video. Playing the original.</string>
     <string name="player_quality_lowered">Slow connection: quality lowered to %1$s. Change it in the player settings.</string>
     <string name="stats_title">Playback statistics</string>
     <string name="stats_close">Back: hide</string>

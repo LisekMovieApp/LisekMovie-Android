@@ -437,6 +437,8 @@
     <string name="player_reconnecting">Utracono połączenie z serwerem. Łączę ponownie…</string>
     <string name="player_reconnect_attempt">Próba %1$d z %2$d</string>
     <string name="player_reconnected">Połączenie wróciło, oglądasz dalej.</string>
+    <string name="error_transcode_limit">Ten film przekracza limity konwersji ustawione przez administratora serwera.</string>
+    <string name="player_original_only">Serwer nie potrafi obniżyć jakości tego filmu. Odtwarzam w oryginalnej.</string>
     <string name="player_quality_lowered">Wolne połączenie: obniżono jakość do %1$s. Zmienisz ją w ustawieniach odtwarzacza.</string>
     <string name="stats_title">Statystyki odtwarzania</string>
     <string name="stats_close">Wstecz: ukryj</string>
