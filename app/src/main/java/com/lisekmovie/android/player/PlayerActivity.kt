@@ -219,10 +219,14 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
         session = null
         stalls.clear()
         player?.stop()
+        // The connection is fine, the server's stream was not: this is still the start.
+        val stillStarting = !shown && (originalOnly || (deadStarts > 0 && quality != Quality.Original))
         reconnect = lifecycleScope.launch {
             for (attempt in 1..RECONNECT_ATTEMPTS) {
-                ui.reconnecting = getString(R.string.player_reconnecting) to
-                    getString(R.string.player_reconnect_attempt, attempt, RECONNECT_ATTEMPTS)
+                if (attempt > 1 || !stillStarting) {
+                    ui.reconnecting = getString(R.string.player_reconnecting) to
+                        getString(R.string.player_reconnect_attempt, attempt, RECONNECT_ATTEMPTS)
+                }
                 val wait = RECONNECT_DELAYS[minOf(attempt - 1, RECONNECT_DELAYS.size - 1)] * 1000L
                 // Sooner when the network comes back.
                 kotlinx.coroutines.withTimeoutOrNull(wait) {
@@ -241,7 +245,11 @@ class PlayerActivity : ComponentActivity(), VideoScreen {
                 session = response
                 showSession(response)
                 play(response)
-                ui.showNotice(getString(if (originalOnly) R.string.player_original_only else R.string.player_reconnected))
+                if (originalOnly) {
+                    ui.showNotice(getString(R.string.player_original_only))
+                } else if (!stillStarting) {
+                    ui.showNotice(getString(R.string.player_reconnected))
+                }
                 return@launch
             }
             ui.reconnecting = null
