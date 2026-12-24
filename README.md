@@ -38,7 +38,7 @@ Thin client for a self-hosted [LisekMovie](https://github.com/LisekMovieApp/Lise
 server, for phones, tablets and Android TV, in one APK. The server is the only source of
 data; the app stores only the saved servers and the session tokens of each server.
 
-**Status:** **0.4.5**: built by CI, tested in the Android 16 phone and TV emulators (see "Testing").
+**Status:** **0.5.0**: built by CI, tested in the Android 16 phone and TV emulators (see "Testing").
 
 ## Download
 
@@ -51,7 +51,7 @@ Get `LisekMovie-x.y.z.apk` from
 
 After that the app updates itself (see "In-app updates").
 
-## What works in 0.4.5
+## What works in 0.5.0
 
 - Server list: add (IP or name, with or without port, http/https, base path), edit, delete,
   online/offline and version, "connect to the last server automatically".
