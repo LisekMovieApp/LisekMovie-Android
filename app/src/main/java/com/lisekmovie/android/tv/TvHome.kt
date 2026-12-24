@@ -135,17 +135,24 @@ object TvHome {
         val helper = PreviewChannelHelper(app)
         var channelId = prefs.getLong(KEY_CHANNEL, -1)
         // The app's own channels (the launcher lists no others); one is kept.
-        val own = mutableListOf<Long>()
-        app.contentResolver.query(TvContractCompat.Channels.CONTENT_URI, arrayOf(TvContractCompat.Channels._ID), null, null, null)?.use { c ->
-            while (c.moveToNext()) own += c.getLong(0)
+        val own = mutableMapOf<Long, String?>()
+        val columns = arrayOf(TvContractCompat.Channels._ID, TvContractCompat.Channels.COLUMN_DISPLAY_NAME)
+        app.contentResolver.query(TvContractCompat.Channels.CONTENT_URI, columns, null, null, null)?.use { c ->
+            while (c.moveToNext()) own[c.getLong(0)] = c.getString(1)
         }
         if (channelId !in own) channelId = -1
-        own.filter { it != channelId }.forEach { app.contentResolver.delete(TvContractCompat.buildChannelUri(it), null, null) }
+        val name = app.getString(R.string.tv_channel_name)
+        // Made by an older version, or in another language.
+        if (channelId >= 0 && own[channelId] != name) {
+            val values = ContentValues().apply { put(TvContractCompat.Channels.COLUMN_DISPLAY_NAME, name) }
+            app.contentResolver.update(TvContractCompat.buildChannelUri(channelId), values, null, null)
+        }
+        own.keys.filter { it != channelId }.forEach { app.contentResolver.delete(TvContractCompat.buildChannelUri(it), null, null) }
         if (channelId < 0) {
             // The icon is adaptive (layers in XML), so it has to be drawn; without a logo there is no channel.
             val logo = ContextCompat.getDrawable(app, R.mipmap.ic_launcher)?.toBitmap(LOGO_PX, LOGO_PX)
             val channel = PreviewChannel.Builder()
-                .setDisplayName(app.getString(R.string.tv_channel_name))
+                .setDisplayName(name)
                 .setAppLinkIntent(Intent(app, MainActivity::class.java))
                 .setInternalProviderId("top10")
                 .apply { if (logo != null) setLogo(logo) }
