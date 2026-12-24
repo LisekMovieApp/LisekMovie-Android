@@ -15,7 +15,7 @@
     <string name="error_server_not_ready">Serwer nie jest jeszcze skonfigurowany. Dokończ konfigurację w panelu webowym.</string>
     <string name="error_not_lisek">Pod tym adresem nie odpowiada serwer LisekMovie.</string>
     <string name="error_connect">Nie można połączyć się z serwerem. Sprawdź adres i sieć.</string>
-    <string name="error_password_change">To konto musi zmienić hasło. Zrób to w panelu webowym, potem zaloguj się tutaj.</string>
+    <string name="error_password_change">To konto musi zmienić hasło. Wyloguj się i zaloguj ponownie, żeby ustawić nowe.</string>
     <string name="error_generic">Coś poszło nie tak. Spróbuj ponownie.</string>
 
     <string name="nav_home">Strona główna</string>

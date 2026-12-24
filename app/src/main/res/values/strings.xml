@@ -18,7 +18,7 @@
     <string name="error_server_not_ready">The server is not set up yet. Finish the setup in the web panel.</string>
     <string name="error_not_lisek">This address does not answer like a LisekMovie server.</string>
     <string name="error_connect">Cannot connect to the server. Check the address and your network.</string>
-    <string name="error_password_change">This account must change its password. Do it in the web panel, then sign in here.</string>
+    <string name="error_password_change">This account must change its password. Sign out and sign in again to set a new one.</string>
     <string name="error_generic">Something went wrong. Try again.</string>
 
     <string name="nav_home">Home</string>
