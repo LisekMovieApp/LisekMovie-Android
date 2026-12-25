@@ -71,6 +71,7 @@ import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import com.lisekmovie.android.ui.components.ChoiceChip
+import com.lisekmovie.android.ui.components.LibraryTitle
 import com.lisekmovie.android.ui.components.LisekTextField
 
 data class LibraryState(
@@ -239,12 +240,7 @@ fun LibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        state.library?.name.orEmpty(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Tokens.TextPrimary,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
+                    LibraryTitle(state.library, Modifier.padding(vertical = 8.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         LisekButton(
                             stringResource(R.string.shuffle),

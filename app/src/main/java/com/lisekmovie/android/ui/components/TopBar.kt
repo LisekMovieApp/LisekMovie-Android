@@ -63,6 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -87,7 +88,7 @@ object NavKey {
 }
 
 /** One entry of the top bar: a library or a page of its own. */
-private data class NavEntry(val key: String, val label: String, val open: () -> Unit)
+private data class NavEntry(val key: String, val label: String, val subtitle: String? = null, val open: () -> Unit)
 
 /**
  * Navbar of the web panel: logo, Home, the libraries, Live TV (when the server has it)
@@ -107,10 +108,10 @@ fun TopBar(
     val showLiveTv = liveTv ?: rememberLiveTvAvailable()
     val dimens = LocalDimens.current
     val entries = buildList {
-        add(NavEntry(NavKey.HOME, stringResource(R.string.nav_home), nav.home))
-        libraries.forEach { library -> add(NavEntry(library.id, library.name) { nav.library(library) }) }
-        if (showLiveTv) add(NavEntry(NavKey.LIVE_TV, stringResource(R.string.nav_live_tv), nav.liveTv))
-        add(NavEntry(NavKey.MY_LIST, stringResource(R.string.nav_my_list), nav.myList))
+        add(NavEntry(NavKey.HOME, stringResource(R.string.nav_home), open = nav.home))
+        libraries.forEach { library -> add(NavEntry(library.id, library.name, library.navSubtitle) { nav.library(library) }) }
+        if (showLiveTv) add(NavEntry(NavKey.LIVE_TV, stringResource(R.string.nav_live_tv), open = nav.liveTv))
+        add(NavEntry(NavKey.MY_LIST, stringResource(R.string.nav_my_list), open = nav.myList))
     }
     // A phone has no room for the tabs: they are in a drawer, as in the web panel.
     val compact = !dimens.isTv && LocalConfiguration.current.screenWidthDp < 700
@@ -160,14 +161,17 @@ private fun NavTabs(entries: List<NavEntry>, selectedKey: String, modifier: Modi
     LazyRow(modifier, state = tabsState) {
         items(entries, key = { it.key }) { entry ->
             val selected = entry.key == selectedKey
-            NavTab(entry.label, selected, if (selected) Modifier.focusRequester(selectedFocus) else Modifier, entry.open)
+            NavTab(entry.label, entry.subtitle, selected, if (selected) Modifier.focusRequester(selectedFocus) else Modifier, entry.open)
         }
     }
 }
 
-/** A tab: white text, a gold line under the open page (web navbar link). */
+/**
+ * A tab: white text, a gold line under the open page (web navbar link). A library's
+ * [subtitle] follows its name, small and gold (web LibraryTitle "inline").
+ */
 @Composable
-private fun NavTab(text: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun NavTab(text: String, subtitle: String?, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Box(
@@ -178,14 +182,26 @@ private fun NavTab(text: String, selected: Boolean, modifier: Modifier = Modifie
             .clickable(interactionSource = interaction, indication = ripple(), onClick = onClick)
             .padding(horizontal = 8.dp),
     ) {
-        Text(
-            text,
-            modifier = Modifier.padding(vertical = 10.dp),
-            color = if (selected || focused) Color.White else Tokens.TextBody,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-        )
+        Row(Modifier.padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                text,
+                modifier = Modifier.alignByBaseline(),
+                color = if (selected || focused) Color.White else Tokens.TextBody,
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    modifier = Modifier.alignByBaseline().widthIn(max = 144.dp),
+                    color = Tokens.Gold.copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (selected) Box(Modifier.matchParentSize().wrapContentHeight(Alignment.Bottom).padding(bottom = 4.dp).fillMaxWidth().height(2.dp).background(Tokens.Gold))
     }
 }
@@ -252,12 +268,22 @@ private fun NavDrawerButton(entries: List<NavEntry>, selectedKey: String) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(Modifier.width(3.dp).fillMaxHeight().background(if (selected) Tokens.Gold else Color.Transparent))
-                            Text(
-                                entry.label,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = if (selected) Color.White else Tokens.TextSecondary,
-                            )
+                            Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                                Text(
+                                    entry.label,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = if (selected) Color.White else Tokens.TextSecondary,
+                                )
+                                if (entry.subtitle != null) {
+                                    Text(
+                                        entry.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Tokens.Gold.copy(alpha = 0.6f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

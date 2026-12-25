@@ -61,6 +61,7 @@ import com.lisekmovie.android.data.ReaderKind
 import com.lisekmovie.android.ui.Load
 import com.lisekmovie.android.ui.components.ChoiceChip
 import com.lisekmovie.android.ui.components.ErrorState
+import com.lisekmovie.android.ui.components.LibraryTitle
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
 import com.lisekmovie.android.ui.components.Loading
@@ -171,7 +172,7 @@ fun EbookLibraryScreen(app: LisekApp, libraryId: String, nav: Nav, resumeTick: I
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(library?.name.orEmpty(), style = MaterialTheme.typography.headlineMedium, color = Tokens.TextPrimary, modifier = Modifier.padding(top = 8.dp))
+                    LibraryTitle(library, Modifier.padding(top = 8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(EbookFilter.entries) { f -> ChoiceChip(stringResource(f.label), f == state.filter, { vm.setFilter(f) }) }
                     }
