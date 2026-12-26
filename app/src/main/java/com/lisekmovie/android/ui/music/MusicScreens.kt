@@ -68,6 +68,7 @@ import com.lisekmovie.android.data.formatDuration
 import com.lisekmovie.android.ui.Load
 import com.lisekmovie.android.ui.components.ChoiceChip
 import com.lisekmovie.android.ui.components.ErrorState
+import com.lisekmovie.android.ui.components.LibraryTitle
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.components.LisekTextField
 import com.lisekmovie.android.ui.components.Loading
@@ -224,12 +225,7 @@ fun MusicLibraryScreen(app: LisekApp, libraryId: String, nav: Nav) {
         ) {
             fullLine {
                 Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        library?.name.orEmpty(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Tokens.TextPrimary,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
+                    LibraryTitle(library, Modifier.padding(vertical = 8.dp))
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MusicTab.entries) { tab -> ChoiceChip(stringResource(tab.label), tab == state.tab, { vm.setTab(tab) }) }
                     }

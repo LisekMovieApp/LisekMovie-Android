@@ -191,7 +191,15 @@ data class Library(
     val id: String = "",
     val name: String = "",
     @SerialName("library_type") val libraryType: String = "",
+    val subtitle: String? = null,
+    @SerialName("subtitle_in_nav") val subtitleInNav: Boolean = true,
 ) {
+    /** The administrator's subtitle ("Anime" of "Series"), null when there is none. */
+    val subtitleText: String? get() = subtitle?.trim()?.takeIf { it.isNotEmpty() }
+
+    /** The subtitle for the top bar, where the administrator can turn it off. */
+    val navSubtitle: String? get() = subtitleText.takeIf { subtitleInNav }
+
     /** Films and series: a poster grid with details pages. */
     val isVideo: Boolean get() = libraryType == "movies" || libraryType == "tv_shows"
 
