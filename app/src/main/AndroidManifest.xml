@@ -76,6 +76,13 @@
             android:supportsPictureInPicture="true"
             android:theme="@style/Theme.LisekMovie.Player" />
 
+        <!-- The administrator's panel: the server's web panel in a WebView. -->
+        <activity
+            android:name=".panel.PanelActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- Offline downloads, one file at a time (download/DownloadService.kt). -->
         <service
             android:name=".download.DownloadService"

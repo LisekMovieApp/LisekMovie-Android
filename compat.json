@@ -36,6 +36,10 @@
     "syncplay": {
       "required": false,
       "what": "Watching together."
+    },
+    "panel_ticket": {
+      "required": false,
+      "what": "The administrator's panel in the app, already signed in."
     }
   }
 }

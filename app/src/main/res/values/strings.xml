@@ -364,7 +364,6 @@
     <string name="avatar_too_large">The picture is too large (max 10 MB).</string>
     <string name="avatar_invalid">This file is not a supported picture.</string>
     <string name="games_open">Games in the browser</string>
-    <string name="admin_panel">Admin panel</string>
     <string name="ebooks_annotations">Bookmarks and notes</string>
     <string name="ebooks_add_bookmark">Add bookmark</string>
     <string name="ebooks_no_annotations">No bookmarks or notes.</string>
@@ -536,4 +535,15 @@
     <string name="together_sign_in">Sign in again to join.</string>
     <string name="together_too_many">Too many rooms are open on the server. Try again later.</string>
     <string name="together_wrong_code">A room code has six letters and digits.</string>
+
+    <!-- The administrator's panel (panel/PanelActivity.kt) -->
+    <string name="panel_title">Administrator panel</string>
+    <string name="panel_close">Close the panel</string>
+    <string name="panel_reload">Reload</string>
+    <string name="panel_in_browser">Open in the browser</string>
+    <string name="panel_not_admin">This account is not an administrator on the server.</string>
+    <string name="panel_missing">There is no web panel at this address. Add the server with the address you open in a browser.</string>
+    <string name="panel_no_webview">This device cannot show web pages. Open the panel on a phone or a computer.</string>
+    <string name="panel_no_files">This device has no app to choose files with.</string>
+    <string name="panel_download">To save a file, open the panel in the browser (globe icon).</string>
 </resources>

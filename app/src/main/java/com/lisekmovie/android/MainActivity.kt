@@ -34,6 +34,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.lisekmovie.android.data.AppLanguage
 import com.lisekmovie.android.data.Capabilities
+import com.lisekmovie.android.panel.PanelActivity
 import com.lisekmovie.android.player.PlayerActivity
 import com.lisekmovie.android.ui.books.AudiobookLibraryScreen
 import com.lisekmovie.android.ui.books.AudiobookScreen
@@ -291,6 +292,7 @@ class MainActivity : ComponentActivity() {
                 ebook = { id -> nav.navigate("ebook/$id") { launchSingleTop = true } },
                 read = { book, file -> nav.navigate("read/$book/$file") { launchSingleTop = true } },
                 downloads = { nav.navigate("downloads") { launchSingleTop = true } },
+                adminPanel = { startActivity(PanelActivity.intent(this)) },
                 watchTogether = { id, code, position ->
                     startActivity(PlayerActivity.intent(this, id, startOver = false, startAt = position, room = code))
                 },

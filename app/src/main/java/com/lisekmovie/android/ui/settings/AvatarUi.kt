@@ -47,6 +47,7 @@ import com.lisekmovie.android.R
 import com.lisekmovie.android.data.ApiClient
 import com.lisekmovie.android.data.ApiException
 import com.lisekmovie.android.data.Session
+import com.lisekmovie.android.panel.PanelActivity
 import com.lisekmovie.android.ui.components.LisekButton
 import com.lisekmovie.android.ui.theme.LocalDimens
 import com.lisekmovie.android.ui.theme.Tokens
@@ -128,8 +129,8 @@ internal fun AccountHeader(app: LisekApp, session: Session) {
                     }
                     if (account?.isAdmin == true) {
                         LisekButton(
-                            stringResource(R.string.admin_panel),
-                            onClick = { context.openUrl(ApiClient.join(session.baseUrl, "admin/plugins").toString()) },
+                            stringResource(R.string.panel_title),
+                            onClick = { context.startActivity(PanelActivity.intent(context)) },
                             primary = false,
                         )
                     }

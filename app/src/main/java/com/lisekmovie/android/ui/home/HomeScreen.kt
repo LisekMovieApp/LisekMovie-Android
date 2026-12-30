@@ -105,6 +105,8 @@ data class Nav(
     val read: (bookId: String, fileId: String) -> Unit = { _, _ -> },
     /** Films and episodes saved on this phone. */
     val downloads: () -> Unit = {},
+    /** The server's web panel, for administrators. */
+    val adminPanel: () -> Unit = {},
     /** Plays an item in the room [code], from [position] seconds. */
     val watchTogether: (itemId: String, code: String, position: Double) -> Unit = { _, _, _ -> },
 )

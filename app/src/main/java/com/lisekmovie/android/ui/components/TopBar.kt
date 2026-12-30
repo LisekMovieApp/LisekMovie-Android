@@ -352,6 +352,7 @@ private fun AccountMenu(nav: Nav) {
             if (downloads) MenuRow(R.drawable.ic_download, stringResource(R.string.downloads_title), pick(nav.downloads), Modifier.focusRequester(first))
             if (canJoin) MenuRow(R.drawable.ic_users, stringResource(R.string.together_menu), pick { joining = true })
             MenuRow(R.drawable.ic_settings, stringResource(R.string.settings_title), pick(nav.settings), if (downloads) Modifier else Modifier.focusRequester(first))
+            if (account?.isAdmin == true) MenuRow(R.drawable.ic_shield, stringResource(R.string.panel_title), pick(nav.adminPanel))
             MenuRow(R.drawable.ic_tv, stringResource(R.string.switch_server), pick(nav.switchServer))
             MenuRow(R.drawable.ic_logout, stringResource(R.string.log_out), pick(nav.logout), color = Tokens.Error)
         }

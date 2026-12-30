@@ -80,9 +80,12 @@ After that the app updates itself (see "In-app updates").
   remote and media keys.
 - Watch together: a room for a film or an episode, joined by code or link; play, pause and
   seeking are shared (needs the server's `syncplay` feature).
-- Settings: account (picture, interface language, password change, link to the
-  admin panel for administrators), update check and
+- Settings: account (picture, interface language, password change), update check and
   download (see "In-app updates"), app version.
+- The administrator's panel for administrators, in the account menu, on phones and TV: the
+  server's own panel opened inside the app, already signed in (needs the server's
+  `panel_ticket` feature; an older server asks for the password). Closing it ends its session.
+  Saving files from it (logs, exports) works after "Open in the browser".
 - Search with voice input (microphone button, system search, the TV remote's voice key).
 - Self-signed HTTPS servers: trust on first use with the SHA-256 fingerprint, pinned per
   server (see `docs/ADR-002-network-security.md`).

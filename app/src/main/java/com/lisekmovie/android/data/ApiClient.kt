@@ -191,6 +191,20 @@ class ApiClient(
         runCatching { send("POST", "api/auth/logout", JsonElement.serializer().nullable, emptyBody()) }
     }
 
+    /** `POST /api/admin/panel-ticket`: the panel's page, signed in once. An older server answers 404. */
+    suspend fun panelTicket(inApp: Boolean): PanelTicket =
+        send("POST", "api/admin/panel-ticket", PanelTicket.serializer(), encode(PanelTicketRequest(inApp)))
+
+    /** Ends the session [token] of a closed panel; the app's own session goes on. */
+    suspend fun endPanelSession(baseUrl: HttpUrl, token: String) {
+        val request = Request.Builder()
+            .url(join(baseUrl, "api/auth/logout"))
+            .header("Authorization", authorization(token))
+            .post(emptyBody())
+            .build()
+        call(request, JsonElement.serializer().nullable, authed = false)
+    }
+
     /** `GET /api/auth/me`: the signed-in account, for its interface language. */
     suspend fun me(): User = get("api/auth/me")
 

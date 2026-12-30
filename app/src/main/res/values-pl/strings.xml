@@ -361,7 +361,6 @@
     <string name="avatar_too_large">Obraz jest za duży (maks. 10 MB).</string>
     <string name="avatar_invalid">Ten plik nie jest obsługiwanym obrazem.</string>
     <string name="games_open">Gry w przeglądarce</string>
-    <string name="admin_panel">Panel admina</string>
     <string name="ebooks_annotations">Zakładki i notatki</string>
     <string name="ebooks_add_bookmark">Dodaj zakładkę</string>
     <string name="ebooks_no_annotations">Brak zakładek i notatek.</string>
@@ -535,4 +534,15 @@
     <string name="together_sign_in">Zaloguj się ponownie, aby dołączyć.</string>
     <string name="together_too_many">Na serwerze jest otwartych zbyt wiele pokoi. Spróbuj później.</string>
     <string name="together_wrong_code">Kod pokoju ma sześć liter i cyfr.</string>
+
+    <!-- The administrator's panel (panel/PanelActivity.kt) -->
+    <string name="panel_title">Panel administratora</string>
+    <string name="panel_close">Zamknij panel</string>
+    <string name="panel_reload">Odśwież</string>
+    <string name="panel_in_browser">Otwórz w przeglądarce</string>
+    <string name="panel_not_admin">To konto nie jest administratorem na serwerze.</string>
+    <string name="panel_missing">Pod tym adresem nie ma panelu WWW. Dodaj serwer z adresem, który otwierasz w przeglądarce.</string>
+    <string name="panel_no_webview">To urządzenie nie potrafi pokazać stron WWW. Otwórz panel na telefonie lub komputerze.</string>
+    <string name="panel_no_files">To urządzenie nie ma aplikacji do wyboru plików.</string>
+    <string name="panel_download">Aby zapisać plik, otwórz panel w przeglądarce (ikona globusa).</string>
 </resources>
